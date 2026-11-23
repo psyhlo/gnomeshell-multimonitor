@@ -68,11 +68,86 @@ export function matchesWindowMode(winState, mode) {
         return true;
     case 'maximized':
         return maxH && maxV;
+    case 'tiled':
+        return (maxH || maxV) && !(maxH && maxV);
     case 'both':
         return maxH || maxV;
     default:
         return false;
     }
+}
+
+function normalizeSingleLineText(value) {
+    return String(value ?? '')
+        .replace(/\r?\n|\r/g, ' ')
+        .trim();
+}
+
+/**
+ * Formats the display string for a window title indicator given the application name,
+ * window title, and configured format ('title' | 'app-title' | 'app').
+ *
+ * @param {string} appName
+ * @param {string} windowTitle
+ * @param {string} [format='title']
+ * @returns {string}
+ */
+export function formatWindowTitleText(appName, windowTitle, format = 'title') {
+    const cleanApp = normalizeSingleLineText(appName);
+    const cleanTitle = normalizeSingleLineText(windowTitle);
+
+    if (format === 'app')
+        return cleanApp || cleanTitle;
+
+    if (format === 'app-title') {
+        if (cleanApp && cleanTitle && cleanApp.toLowerCase() !== cleanTitle.toLowerCase())
+            return `${cleanApp} — ${cleanTitle}`;
+        return cleanTitle || cleanApp;
+    }
+
+    return cleanTitle || cleanApp;
+}
+
+/**
+ * Resolves the label shown when a monitor has no active matching window.
+ *
+ * @param {string} customText
+ * @param {string} workspaceName
+ * @returns {string}
+ */
+export function resolveDesktopLabel(customText, workspaceName) {
+    const cleanCustom = normalizeSingleLineText(customText);
+    if (cleanCustom)
+        return cleanCustom;
+
+    const cleanWorkspace = normalizeSingleLineText(workspaceName);
+    if (cleanWorkspace)
+        return cleanWorkspace;
+
+    return 'Desktop';
+}
+
+/**
+ * Determines whether the Activities button on a given monitor should be hidden.
+ *
+ * @param {object} params
+ * @param {string} [params.mode='never']
+ * @param {boolean} [params.inOverview=false]
+ * @param {boolean} [params.hasMaximizedWindowOnMonitor=false]
+ * @returns {boolean}
+ */
+export function shouldHideActivitiesButton({
+    mode = 'never',
+    inOverview = false,
+    hasMaximizedWindowOnMonitor = false,
+} = {}) {
+    if (mode === 'always')
+        return true;
+
+    if (mode === 'auto')
+        return !inOverview && Boolean(hasMaximizedWindowOnMonitor);
+
+    return false;
 }
 
 /**

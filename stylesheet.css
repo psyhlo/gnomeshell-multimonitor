@@ -5,6 +5,45 @@
     padding-right: 8px;
 }
 
+/* Compact panel spacing (optional, inspired by Unite) */
+#panel.mms-compact-panel #panelLeft,
+#panel.mms-compact-panel #panelCenter,
+#panel.mms-compact-panel #panelRight {
+    spacing: 0px;
+}
+
+#panel.mms-compact-panel .panel-button {
+    -natural-hpadding: 6px;
+    -minimum-hpadding: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+#panel.mms-compact-panel .panel-button > .system-status-icon {
+    padding-left: 0px;
+    padding-right: 0px;
+}
+
+#panel.mms-compact-panel .panel-button .panel-status-indicators-box {
+    spacing: 4px;
+}
+
+#panel.mms-compact-panel .panel-button .panel-status-menu-box {
+    spacing: 6px;
+}
+
+#panel.mms-compact-panel .panel-button.clock-display {
+    -natural-hpadding: 4px;
+    -minimum-hpadding: 2px;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+#panel.mms-compact-panel .panel-button.mms-window-controls {
+    -natural-hpadding: 4px;
+    -minimum-hpadding: 2px;
+}
+
 /* Per-monitor window title indicator */
 .mms-window-title-box {
     spacing: 6px;
@@ -12,6 +51,18 @@
 
 .mms-window-title-label {
     font-weight: 600;
+}
+
+.mms-desktop-label,
+.mms-desktop-label .mms-window-title-label {
+    font-weight: 600;
+}
+
+.mms-title-tooltip {
+    padding: 4px 8px;
+    border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    max-width: 600px;
 }
 
 /* Per-monitor window controls */
@@ -96,7 +147,146 @@
     color: #2e3440;
 }
 
-/* Style 2: GNOME Symbolic */
+/* Style 2: Catppuccin Mocha colored dots */
+.mms-style-catppuccin .mms-window-btn {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+}
+
+.mms-style-catppuccin .mms-btn-minimize {
+    background-color: #f9e2af;
+}
+
+.mms-style-catppuccin .mms-btn-maximize {
+    background-color: #a6e3a1;
+}
+
+.mms-style-catppuccin .mms-btn-close {
+    background-color: #f38ba8;
+}
+
+.mms-style-catppuccin.mms-unfocused .mms-btn-minimize {
+    background-color: rgba(249, 226, 175, 0.55);
+}
+
+.mms-style-catppuccin.mms-unfocused .mms-btn-maximize {
+    background-color: rgba(166, 227, 161, 0.55);
+}
+
+.mms-style-catppuccin.mms-unfocused .mms-btn-close {
+    background-color: rgba(243, 139, 168, 0.55);
+}
+
+.mms-style-catppuccin .mms-btn-minimize:hover,
+.mms-style-catppuccin .mms-btn-minimize:active {
+    background-color: #f5d895;
+}
+
+.mms-style-catppuccin .mms-btn-maximize:hover,
+.mms-style-catppuccin .mms-btn-maximize:active {
+    background-color: #94e28f;
+}
+
+.mms-style-catppuccin .mms-btn-close:hover,
+.mms-style-catppuccin .mms-btn-close:active {
+    background-color: #ef7497;
+}
+
+.mms-style-catppuccin .mms-btn-icon {
+    icon-size: 10px;
+    color: transparent;
+}
+
+.mms-style-catppuccin .mms-window-btn:hover .mms-btn-icon,
+.mms-style-catppuccin .mms-window-btn:active .mms-btn-icon {
+    color: #1e1e2e;
+}
+
+/* Style 3: macOS traffic-light dots */
+.mms-style-macos .mms-window-btn {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 0, 0, 0.22);
+}
+
+.mms-style-macos .mms-btn-minimize {
+    background-color: #febc2e;
+}
+
+.mms-style-macos .mms-btn-maximize {
+    background-color: #28c840;
+}
+
+.mms-style-macos .mms-btn-close {
+    background-color: #ff5f57;
+}
+
+.mms-style-macos.mms-unfocused .mms-btn-minimize,
+.mms-style-macos.mms-unfocused .mms-btn-maximize,
+.mms-style-macos.mms-unfocused .mms-btn-close {
+    background-color: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.mms-style-macos .mms-btn-icon {
+    icon-size: 10px;
+    color: transparent;
+}
+
+.mms-style-macos .mms-btn-minimize:hover .mms-btn-icon,
+.mms-style-macos .mms-btn-minimize:active .mms-btn-icon {
+    color: #2b1d0e;
+}
+
+.mms-style-macos .mms-btn-maximize:hover .mms-btn-icon,
+.mms-style-macos .mms-btn-maximize:active .mms-btn-icon {
+    color: #0b3d12;
+}
+
+.mms-style-macos .mms-btn-close:hover .mms-btn-icon,
+.mms-style-macos .mms-btn-close:active .mms-btn-icon {
+    color: #4d0000;
+}
+
+/* Style 4: Yaru circular buttons */
+.mms-style-yaru .mms-window-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.mms-style-yaru .mms-btn-minimize:hover,
+.mms-style-yaru .mms-btn-maximize:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.mms-style-yaru .mms-btn-close {
+    background-color: #e95420;
+}
+
+.mms-style-yaru .mms-btn-close:hover,
+.mms-style-yaru .mms-btn-close:active {
+    background-color: #eb6536;
+}
+
+.mms-style-yaru.mms-unfocused .mms-btn-minimize,
+.mms-style-yaru.mms-unfocused .mms-btn-maximize {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.mms-style-yaru.mms-unfocused .mms-btn-close {
+    background-color: rgba(233, 84, 32, 0.55);
+}
+
+.mms-style-yaru .mms-btn-icon {
+    icon-size: 12px;
+    color: #ffffff;
+}
+
+/* Style 5: GNOME Symbolic */
 .mms-style-symbolic .mms-window-btn {
     width: 22px;
     height: 22px;
@@ -116,7 +306,7 @@
     background-color: rgba(255, 255, 255, 0.28);
 }
 
-/* Style 3: Colored Symbolic */
+/* Style 6: Colored Symbolic */
 .mms-style-colored-symbolic .mms-window-btn {
     width: 22px;
     height: 22px;

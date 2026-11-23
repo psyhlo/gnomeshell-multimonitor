@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
 import {
+    KEY_AUTOFOCUS_WINDOWS,
     KEY_DEFAULT_WINDOW_POLICY,
     KEY_DISCOVERED_STATE_JSON,
     KEY_ENABLE_MOVE_WINDOW_SHORTCUT,
@@ -167,6 +168,13 @@ export function buildPlacementPage(settings, window) {
     });
     settings.bind(KEY_KEEP_DIALOGS_ON_PARENT, transientRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     policyGroup.add(transientRow);
+
+    const autofocusRow = new Adw.SwitchRow({
+        title: 'Auto-focus windows demanding attention',
+        subtitle: 'Focus newly requesting windows directly instead of showing Window is ready notifications',
+    });
+    settings.bind(KEY_AUTOFOCUS_WINDOWS, autofocusRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+    policyGroup.add(autofocusRow);
 
     const shortcutRow = new Adw.SwitchRow({ use_markup: false });
     shortcutRow.title = 'Shortcut: Move active window to other monitor';

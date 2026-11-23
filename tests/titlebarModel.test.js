@@ -1,8 +1,11 @@
 import {
+    formatWindowTitleText,
     matchesWindowMode,
     parseButtonLayout,
     removeFencedCssBlock,
+    resolveDesktopLabel,
     selectTargetWindowForMonitor,
+    shouldHideActivitiesButton,
     upsertFencedCssBlock,
 } from '../src/shared/titlebarModel.js';
 
@@ -55,6 +58,10 @@ function testMatchesWindowMode() {
     assert(!matchesWindowMode(floating, 'maximized'), 'maximized rejects floating');
     assert(!matchesWindowMode(tiled, 'maximized'), 'maximized rejects tiled');
     assert(matchesWindowMode(maximized, 'maximized'), 'maximized accepts full maximized');
+    assert(!matchesWindowMode(floating, 'tiled'), 'tiled rejects floating');
+    assert(!matchesWindowMode(maximized, 'tiled'), 'tiled rejects full maximized');
+    assert(matchesWindowMode(tiled, 'tiled'), 'tiled accepts tiled window');
+    assert(matchesWindowMode({ maximizedHorizontally: true, maximizedVertically: false }, 'tiled'), 'tiled accepts horizontal-only maximized');
     assert(matchesWindowMode(tiled, 'both'), 'both accepts tiled');
     assert(matchesWindowMode(maximized, 'both'), 'both accepts maximized');
 }
@@ -145,6 +152,11 @@ function testSelectTargetWindowForMonitor() {
         'DP-3 in both mode picks topmost tiled/maximized window'
     );
     assertEqual(
+        selectTargetWindowForMonitor(stacked, 0, 'tiled')?.id,
+        'dp3-tiled',
+        'DP-3 in tiled mode skips floating and full maximized and picks dp3-tiled'
+    );
+    assertEqual(
         selectTargetWindowForMonitor(stacked, 0, 'never'),
         null,
         'never mode always returns null'
@@ -191,9 +203,65 @@ function testFencedCssUpsertAndRemove() {
     assertEqual(removeFencedCssBlock(existing, BEGIN, END), existing, 'remove when absent is a no-op');
 }
 
+function testTitleFormattingDesktopAndActivities() {
+    assertEqual(
+        formatWindowTitleText('Firefox', 'Release Notes\nLine 2', 'title'),
+        'Release Notes Line 2',
+        'title format strips newlines and keeps window title'
+    );
+    assertEqual(
+        formatWindowTitleText('Firefox', 'Release Notes', 'app-title'),
+        'Firefox — Release Notes',
+        'app-title format joins app name and title cleanly'
+    );
+    assertEqual(
+        formatWindowTitleText('Calculator', 'Calculator', 'app-title'),
+        'Calculator',
+        'app-title avoids duplicate when app name equals title'
+    );
+    assertEqual(
+        formatWindowTitleText('Alacritty', 'zsh - ~/Projects', 'app'),
+        'Alacritty',
+        'app format returns app name only'
+    );
+    assertEqual(
+        formatWindowTitleText('', 'Untitled', 'app'),
+        'Untitled',
+        'app format falls back to title when app name missing'
+    );
+    assertEqual(
+        formatWindowTitleText('Nautilus', '', 'title'),
+        'Nautilus',
+        'title format falls back to app name when title empty'
+    );
+
+    assertEqual(
+        resolveDesktopLabel('  My Workstation  ', 'Workspace 1'),
+        'My Workstation',
+        'resolveDesktopLabel prefers trimmed custom text'
+    );
+    assertEqual(
+        resolveDesktopLabel('   ', 'Dev Workspace'),
+        'Dev Workspace',
+        'resolveDesktopLabel uses workspace name when custom empty'
+    );
+    assertEqual(
+        resolveDesktopLabel('', ''),
+        'Desktop',
+        'resolveDesktopLabel defaults to Desktop when both empty'
+    );
+
+    assert(!shouldHideActivitiesButton({ mode: 'never', inOverview: false, hasMaximizedWindowOnMonitor: true }), 'never stays visible');
+    assert(shouldHideActivitiesButton({ mode: 'always', inOverview: true, hasMaximizedWindowOnMonitor: false }), 'always hides even in overview');
+    assert(!shouldHideActivitiesButton({ mode: 'auto', inOverview: false, hasMaximizedWindowOnMonitor: false }), 'auto stays visible without maximized window');
+    assert(shouldHideActivitiesButton({ mode: 'auto', inOverview: false, hasMaximizedWindowOnMonitor: true }), 'auto hides when monitor has maximized window');
+    assert(!shouldHideActivitiesButton({ mode: 'auto', inOverview: true, hasMaximizedWindowOnMonitor: true }), 'auto reveals Activities inside overview');
+}
+
 testParseButtonLayout();
 testMatchesWindowMode();
 testSelectTargetWindowForMonitor();
 testFencedCssUpsertAndRemove();
+testTitleFormattingDesktopAndActivities();
 
 print(`ALL ${passed} TITLEBAR ASSERTIONS PASSED`);

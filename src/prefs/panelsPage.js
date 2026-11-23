@@ -10,7 +10,10 @@ import {
     KEY_DISCOVERED_STATE_JSON,
     KEY_ENABLE_SECONDARY_PANELS,
     KEY_HOT_CORNERS_ALL,
+    KEY_NOTIFICATIONS_POSITION,
     KEY_PANEL_HEIGHT,
+    KEY_REDUCE_PANEL_SPACING,
+    NOTIFICATION_POSITIONS,
 } from '../shared/constants.js';
 import { formatMonitorLabel } from '../shared/monitorUtils.js';
 
@@ -175,11 +178,46 @@ export function buildPanelsPage(settings) {
     settings.bind(KEY_ADAPTIVE_PANEL_ALLOCATION, adaptiveAllocationRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     geometryGroup.add(adaptiveAllocationRow);
 
+    const compactSpacingRow = new Adw.SwitchRow({
+        title: 'Compact panel spacing',
+        subtitle: 'Reduce horizontal padding and spacing between indicators in primary and secondary top bars',
+    });
+    settings.bind(KEY_REDUCE_PANEL_SPACING, compactSpacingRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+    geometryGroup.add(compactSpacingRow);
+
+    const notifPositionRow = new Adw.ComboRow({
+        title: 'Notification banner position',
+        subtitle: 'Horizontal alignment of popup notification banners on screen',
+        model: Gtk.StringList.new(['Center', 'Left', 'Right']),
+    });
+    let syncingNotifPos = false;
+    const syncNotifPos = () => {
+        syncingNotifPos = true;
+        try {
+            const cur = settings.get_string(KEY_NOTIFICATIONS_POSITION);
+            const idx = Math.max(0, NOTIFICATION_POSITIONS.indexOf(cur));
+            if (notifPositionRow.selected !== idx)
+                notifPositionRow.selected = idx;
+        } finally {
+            syncingNotifPos = false;
+        }
+    };
+    syncNotifPos();
+    notifPositionRow.connect('notify::selected', widget => {
+        if (syncingNotifPos)
+            return;
+        const next = NOTIFICATION_POSITIONS[widget.selected] ?? 'center';
+        if (settings.get_string(KEY_NOTIFICATIONS_POSITION) !== next)
+            settings.set_string(KEY_NOTIFICATIONS_POSITION, next);
+    });
+    geometryGroup.add(notifPositionRow);
+
     page.add(geometryGroup);
 
     const signalIds = [
         settings.connect(`changed::${KEY_DISCOVERED_STATE_JSON}`, rebuildMonitors),
         settings.connect(`changed::${KEY_DISABLED_MONITOR_CONNECTORS}`, rebuildMonitors),
+        settings.connect(`changed::${KEY_NOTIFICATIONS_POSITION}`, syncNotifPos),
     ];
 
     page.connect('destroy', () => {

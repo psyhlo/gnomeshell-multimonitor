@@ -5,6 +5,7 @@ import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
+    KEY_AUTOFOCUS_WINDOWS,
     KEY_DEFAULT_WINDOW_POLICY,
     KEY_ENABLE_MOVE_WINDOW_SHORTCUT,
     KEY_ENABLE_WINDOW_PLACEMENT,
@@ -48,6 +49,7 @@ export class PlacementManager {
         this._placementEnabled = true;
         this._defaultPolicy = 'system';
         this._keepDialogsOnParent = true;
+        this._autofocusWindows = false;
         this._ignoreRememberedChange = false;
         this._rememberSaveTimeoutId = 0;
         this._publishWindowsTimeoutId = 0;
@@ -62,6 +64,7 @@ export class PlacementManager {
         this._placementEnabled = this._settings.get_boolean(KEY_ENABLE_WINDOW_PLACEMENT);
         this._defaultPolicy = this._settings.get_string(KEY_DEFAULT_WINDOW_POLICY);
         this._keepDialogsOnParent = this._settings.get_boolean(KEY_KEEP_DIALOGS_ON_PARENT);
+        this._autofocusWindows = this._settings.get_boolean(KEY_AUTOFOCUS_WINDOWS);
         this._rules = parsePlacementRulesJson(
             this._settings.get_string(KEY_WINDOW_PLACEMENT_RULES_JSON)
         );
@@ -78,6 +81,8 @@ export class PlacementManager {
 
         global.display.connectObject(
             'window-created', (_display, metaWindow) => this._onWindowCreated(metaWindow),
+            'window-demands-attention', (_display, metaWindow) => this._onWindowDemandsAttention(metaWindow),
+            'window-marked-urgent', (_display, metaWindow) => this._onWindowDemandsAttention(metaWindow),
             'window-entered-monitor', (_display, _monitorIdx, metaWindow) => {
                 this._onWindowEnteredMonitor(metaWindow);
             },
@@ -113,6 +118,9 @@ export class PlacementManager {
             `changed::${KEY_KEEP_DIALOGS_ON_PARENT}`, () => {
                 this._keepDialogsOnParent = this._settings.get_boolean(KEY_KEEP_DIALOGS_ON_PARENT);
             },
+            `changed::${KEY_AUTOFOCUS_WINDOWS}`, () => {
+                this._autofocusWindows = this._settings.get_boolean(KEY_AUTOFOCUS_WINDOWS);
+            },
             `changed::${KEY_WINDOW_PLACEMENT_RULES_JSON}`, () => {
                 this._rules = parsePlacementRulesJson(
                     this._settings.get_string(KEY_WINDOW_PLACEMENT_RULES_JSON)
@@ -132,6 +140,19 @@ export class PlacementManager {
 
         this._syncKeybinding();
         this._schedulePublishOpenWindows();
+    }
+
+    _onWindowDemandsAttention(metaWindow) {
+        if (!this._enabled || !this._autofocusWindows || !metaWindow)
+            return;
+
+        if (Main.sessionMode?.isLocked || metaWindow.skip_taskbar)
+            return;
+
+        try {
+            Main.activateWindow(metaWindow, global.get_current_time());
+        } catch (_e) {
+        }
     }
 
     _updateLastFocusedMonitor() {

@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -5,13 +6,21 @@ import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {
+    KEY_DESKTOP_LABEL_TEXT,
     KEY_ENABLE_TITLEBAR_MERGE,
+    KEY_HIDE_ACTIVITIES_BUTTON,
     KEY_HIDE_WINDOW_TITLEBARS_MODE,
     KEY_PANEL_DOUBLE_CLICK_ACTION,
     KEY_PANEL_MIDDLE_CLICK_ACTION,
+    KEY_PANEL_RIGHT_CLICK_ACTION,
+    KEY_SHOW_DESKTOP_LABEL,
     KEY_SHOW_WINDOW_CONTROLS_MODE,
     KEY_SHOW_WINDOW_TITLE_MODE,
     KEY_WINDOW_CONTROLS_STYLE,
+    KEY_WINDOW_TITLE_COLORED_ICON,
+    KEY_WINDOW_TITLE_ELLIPSIZE_MODE,
+    KEY_WINDOW_TITLE_FORMAT,
+    KEY_WINDOW_TITLE_ICON_SIZE,
     KEY_WINDOW_TITLE_MAX_WIDTH,
     KEY_WINDOW_TITLE_SHOW_ICON,
     ROLE_WINDOW_CONTROLS,
@@ -20,6 +29,7 @@ import {
 import {
     parseButtonLayout,
     selectTargetWindowForMonitor,
+    shouldHideActivitiesButton,
 } from '../shared/titlebarModel.js';
 import { DecorationManager } from './decorationManager.js';
 import { PerMonitorWindowControlsButton } from './windowControlsButton.js';
@@ -63,13 +73,20 @@ export class TitlebarManager {
 
         this._trackedWindows = new Map();
         this._panelPressHandlers = new Map();
-        this._onPanelsChanged = () => this._syncPanelClickHandlers();
+        this._hiddenActivitiesContainers = new Set();
+        this._onPanelsChanged = () => {
+            this._syncPanelClickHandlers();
+            this._scheduleRefresh();
+        };
         this._parsedLayout = parseButtonLayout(this._wmSettings.get_string('button-layout'));
         this._controlsMode = this._settings.get_string(KEY_SHOW_WINDOW_CONTROLS_MODE);
         this._titleMode = this._settings.get_string(KEY_SHOW_WINDOW_TITLE_MODE);
         this._hideTitlebarsMode = this._settings.get_string(KEY_HIDE_WINDOW_TITLEBARS_MODE);
+        this._hideActivitiesMode = this._settings.get_string(KEY_HIDE_ACTIVITIES_BUTTON);
+        this._showDesktopLabel = this._settings.get_boolean(KEY_SHOW_DESKTOP_LABEL);
         this._doubleClickAction = this._settings.get_string(KEY_PANEL_DOUBLE_CLICK_ACTION);
         this._middleClickAction = this._settings.get_string(KEY_PANEL_MIDDLE_CLICK_ACTION);
+        this._rightClickAction = this._settings.get_string(KEY_PANEL_RIGHT_CLICK_ACTION);
     }
 
     enable({ deferLayoutReconcile = false } = {}) {
@@ -81,8 +98,11 @@ export class TitlebarManager {
         this._controlsMode = this._settings.get_string(KEY_SHOW_WINDOW_CONTROLS_MODE);
         this._titleMode = this._settings.get_string(KEY_SHOW_WINDOW_TITLE_MODE);
         this._hideTitlebarsMode = this._settings.get_string(KEY_HIDE_WINDOW_TITLEBARS_MODE);
+        this._hideActivitiesMode = this._settings.get_string(KEY_HIDE_ACTIVITIES_BUTTON);
+        this._showDesktopLabel = this._settings.get_boolean(KEY_SHOW_DESKTOP_LABEL);
         this._doubleClickAction = this._settings.get_string(KEY_PANEL_DOUBLE_CLICK_ACTION);
         this._middleClickAction = this._settings.get_string(KEY_PANEL_MIDDLE_CLICK_ACTION);
+        this._rightClickAction = this._settings.get_string(KEY_PANEL_RIGHT_CLICK_ACTION);
 
         this._settings.connectObject(
             `changed::${KEY_ENABLE_TITLEBAR_MERGE}`, () => this._syncActivation(),
@@ -95,8 +115,22 @@ export class TitlebarManager {
                 this._titleMode = this._settings.get_string(KEY_SHOW_WINDOW_TITLE_MODE);
                 this._scheduleRefresh();
             },
+            `changed::${KEY_WINDOW_TITLE_FORMAT}`, () => this._syncTitlesAppearance(),
             `changed::${KEY_WINDOW_TITLE_SHOW_ICON}`, () => this._syncTitlesAppearance(),
+            `changed::${KEY_WINDOW_TITLE_COLORED_ICON}`, () => this._syncTitlesAppearance(),
+            `changed::${KEY_WINDOW_TITLE_ICON_SIZE}`, () => this._syncTitlesAppearance(),
+            `changed::${KEY_WINDOW_TITLE_ELLIPSIZE_MODE}`, () => this._syncTitlesAppearance(),
             `changed::${KEY_WINDOW_TITLE_MAX_WIDTH}`, () => this._syncTitlesAppearance(),
+            `changed::${KEY_SHOW_DESKTOP_LABEL}`, () => {
+                this._showDesktopLabel = this._settings.get_boolean(KEY_SHOW_DESKTOP_LABEL);
+                this._syncTitlesAppearance();
+                this._scheduleRefresh();
+            },
+            `changed::${KEY_DESKTOP_LABEL_TEXT}`, () => this._syncTitlesAppearance(),
+            `changed::${KEY_HIDE_ACTIVITIES_BUTTON}`, () => {
+                this._hideActivitiesMode = this._settings.get_string(KEY_HIDE_ACTIVITIES_BUTTON);
+                this._scheduleRefresh();
+            },
             `changed::${KEY_HIDE_WINDOW_TITLEBARS_MODE}`, () => {
                 this._hideTitlebarsMode = this._settings.get_string(KEY_HIDE_WINDOW_TITLEBARS_MODE);
                 this._syncDecorations();
@@ -106,6 +140,9 @@ export class TitlebarManager {
             },
             `changed::${KEY_PANEL_MIDDLE_CLICK_ACTION}`, () => {
                 this._middleClickAction = this._settings.get_string(KEY_PANEL_MIDDLE_CLICK_ACTION);
+            },
+            `changed::${KEY_PANEL_RIGHT_CLICK_ACTION}`, () => {
+                this._rightClickAction = this._settings.get_string(KEY_PANEL_RIGHT_CLICK_ACTION);
             },
             this
         );
@@ -249,6 +286,7 @@ export class TitlebarManager {
             this._untrackWindow(win);
 
         this._clearPanelClickHandlers();
+        this._restoreActivitiesVisibility();
 
         this._layoutManager?.unregisterPerMonitorFactory(ROLE_WINDOW_CONTROLS);
         this._layoutManager?.unregisterPerMonitorFactory(ROLE_WINDOW_TITLE);
@@ -307,6 +345,19 @@ export class TitlebarManager {
         return widget;
     }
 
+    _readTitleAppearanceConfig() {
+        return {
+            showIcon: this._settings.get_boolean(KEY_WINDOW_TITLE_SHOW_ICON),
+            coloredIcon: this._settings.get_boolean(KEY_WINDOW_TITLE_COLORED_ICON),
+            iconSize: this._settings.get_int(KEY_WINDOW_TITLE_ICON_SIZE),
+            maxWidth: this._settings.get_int(KEY_WINDOW_TITLE_MAX_WIDTH),
+            titleFormat: this._settings.get_string(KEY_WINDOW_TITLE_FORMAT),
+            ellipsizeMode: this._settings.get_string(KEY_WINDOW_TITLE_ELLIPSIZE_MODE),
+            showDesktopLabel: this._showDesktopLabel,
+            desktopLabelText: this._settings.get_string(KEY_DESKTOP_LABEL_TEXT),
+        };
+    }
+
     _createTitleWidget(getMonitorIndexFn, menuManager) {
         const widget = new PerMonitorWindowTitleButton(
             getMonitorIndexFn,
@@ -314,10 +365,7 @@ export class TitlebarManager {
             this._placementManager,
             menuManager
         );
-        widget.applyAppearance({
-            showIcon: this._settings.get_boolean(KEY_WINDOW_TITLE_SHOW_ICON),
-            maxWidth: this._settings.get_int(KEY_WINDOW_TITLE_MAX_WIDTH),
-        });
+        widget.applyAppearance(this._readTitleAppearanceConfig());
         this._titleWidgets.add(widget);
         widget.connect('destroy', () => {
             this._titleWidgets.delete(widget);
@@ -341,10 +389,9 @@ export class TitlebarManager {
         if (!this._active)
             return;
 
-        const showIcon = this._settings.get_boolean(KEY_WINDOW_TITLE_SHOW_ICON);
-        const maxWidth = this._settings.get_int(KEY_WINDOW_TITLE_MAX_WIDTH);
+        const appearance = this._readTitleAppearanceConfig();
         for (const widget of this._titleWidgets)
-            widget.applyAppearance({ showIcon, maxWidth });
+            widget.applyAppearance(appearance);
     }
 
     _syncDecorations() {
@@ -440,23 +487,115 @@ export class TitlebarManager {
         }));
     }
 
+    _setActivitiesContainerHidden(container, shouldHide) {
+        if (!container)
+            return;
+
+        if (shouldHide) {
+            this._hiddenActivitiesContainers.add(container);
+            container.visible = false;
+        } else if (this._hiddenActivitiesContainers.has(container)) {
+            this._hiddenActivitiesContainers.delete(container);
+            container.visible = true;
+        }
+    }
+
+    _restoreActivitiesVisibility() {
+        for (const container of Array.from(this._hiddenActivitiesContainers)) {
+            try {
+                container.visible = true;
+            } catch (_e) {
+            }
+        }
+        this._hiddenActivitiesContainers.clear();
+    }
+
+    _syncActivitiesVisibility(descriptors, inOverview) {
+        if (this._layoutManager?.isCanonicalHidden?.('activities')) {
+            this._restoreActivitiesVisibility();
+            return;
+        }
+
+        const mode = this._hideActivitiesMode;
+        const maximizedMonitors = new Set();
+
+        if (mode === 'auto' && !inOverview) {
+            for (const win of descriptors) {
+                if (!win || !win.showingOnWorkspace || win.minimized ||
+                    win.overrideRedirect || win.skipTaskbar || !win.isValidType)
+                    continue;
+                if (win.maximizedHorizontally && win.maximizedVertically && win.monitorIndex >= 0)
+                    maximizedMonitors.add(win.monitorIndex);
+            }
+        }
+
+        const activeContainers = new Set();
+        const primaryContainer = Main.panel?.statusArea?.activities?.container ?? null;
+        if (primaryContainer) {
+            activeContainers.add(primaryContainer);
+            const hidePrimary = shouldHideActivitiesButton({
+                mode,
+                inOverview,
+                hasMaximizedWindowOnMonitor: maximizedMonitors.has(Main.layoutManager.primaryIndex),
+            });
+            this._setActivitiesContainerHidden(primaryContainer, hidePrimary);
+        }
+
+        for (const panel of this._panelManager?.getPanels?.() ?? []) {
+            if (!panel || panel.isDestroyed)
+                continue;
+
+            const secContainer = this._layoutManager?.getSecondaryActorForRole?.(
+                panel.connector,
+                'activities'
+            ) ?? null;
+            if (!secContainer)
+                continue;
+
+            activeContainers.add(secContainer);
+            const hideSecondary = shouldHideActivitiesButton({
+                mode,
+                inOverview,
+                hasMaximizedWindowOnMonitor: maximizedMonitors.has(panel.monitorIndex),
+            });
+            this._setActivitiesContainerHidden(secContainer, hideSecondary);
+        }
+
+        for (const tracked of Array.from(this._hiddenActivitiesContainers)) {
+            if (!activeContainers.has(tracked))
+                this._hiddenActivitiesContainers.delete(tracked);
+        }
+    }
+
     _refreshAllPanels() {
         if (!this._active)
             return;
 
         const controlsMode = this._controlsMode;
         const titleMode = this._titleMode;
+        const inOverview = Boolean(Main.overview.visibleTarget || Main.overview.visible);
+        const needDescriptors =
+            controlsMode !== 'never' ||
+            titleMode !== 'never' ||
+            this._hideActivitiesMode === 'auto';
+
+        const descriptors = needDescriptors ? this._getStackedWindowDescriptors() : [];
+        this._syncActivitiesVisibility(descriptors, inOverview);
 
         if (controlsMode === 'never' && titleMode === 'never') {
             for (const widget of this._controlsWidgets)
                 widget.setTargetWindow(null);
             for (const widget of this._titleWidgets)
-                widget.setTargetWindow(null);
+                widget.setTargetWindow(null, { allowDesktopLabel: false, inOverview });
             return;
         }
 
-        const descriptors = this._getStackedWindowDescriptors();
-        const inOverview = Boolean(Main.overview.visibleTarget || Main.overview.visible);
+        const allowDesktopLabel = titleMode !== 'never';
+        const desktopWorkspaceName = allowDesktopLabel && this._showDesktopLabel
+            ? (Meta.prefs_get_workspace_name?.(
+                global.workspace_manager.get_active_workspace_index()
+            ) ?? '')
+            : '';
 
         for (const widget of this._controlsWidgets) {
             const match = selectTargetWindowForMonitor(descriptors, widget.monitorIndex, controlsMode);
@@ -471,6 +610,8 @@ export class TitlebarManager {
             widget.setTargetWindow(match?.metaWindow ?? null, {
                 isFocused: Boolean(match?.hasFocus),
                 inOverview,
+                desktopWorkspaceName,
+                allowDesktopLabel,
             });
         }
     }
@@ -484,22 +625,55 @@ export class TitlebarManager {
 
     _handleEmptyPanelPress(panel, event, state) {
         if (!this._active)
-            return;
+            return false;
 
         const source = event.get_source?.() ?? global.stage.get_event_actor?.(event);
         if (source !== panel)
-            return;
+            return false;
 
         const button = event.get_button?.() ?? 0;
         const monitorIndex = this._getPanelMonitorIndex(panel);
         if (monitorIndex < 0)
-            return;
+            return false;
 
         const descriptors = this._getStackedWindowDescriptors();
         const match = selectTargetWindowForMonitor(descriptors, monitorIndex, 'always');
         const targetWin = match?.metaWindow ?? null;
         if (!targetWin)
-            return;
+            return false;
+
+        if (button === 3) {
+            const action = this._rightClickAction;
+            try {
+                if (action === 'menu') {
+                    const [x] = event.get_coords?.() ?? [0, 0];
+                    const [, panelY] = panel.get_transformed_position?.() ?? [0, 0];
+                    const panelHeight = Math.max(1, Math.round(panel.height || Main.panel?.height || 28));
+                    const rect = {
+                        x: Math.round(x - panelHeight / 2),
+                        y: Math.round(panelY),
+                        width: panelHeight,
+                        height: panelHeight,
+                    };
+                    Main.wm._windowMenuManager?.showWindowMenuForWindow(
+                        targetWin,
+                        Meta.WindowMenuType.WM,
+                        rect
+                    );
+                    return true;
+                }
+                if (action === 'minimize') {
+                    targetWin.minimize();
+                    return true;
+                }
+                if (action === 'lower') {
+                    targetWin.lower();
+                    return true;
+                }
+            } catch (_e) {
+            }
+            return false;
+        }
 
         if (button === 2) {
             const action = this._middleClickAction;
@@ -510,7 +684,7 @@ export class TitlebarManager {
                     targetWin.lower();
             } catch (_e) {
             }
-            return;
+            return false;
         }
 
         if (button === 1) {
@@ -548,6 +722,8 @@ export class TitlebarManager {
                 state.lastY = y;
             }
         }
+
+        return false;
     }
 
     _syncPanelClickHandlers() {
@@ -577,8 +753,9 @@ export class TitlebarManager {
             try {
                 const state = { lastClickTime: 0, lastX: 0, lastY: 0 };
                 const pressId = panel.connect('button-press-event', (_actor, event) => {
-                    this._handleEmptyPanelPress(panel, event, state);
-                    return false;
+                    return this._handleEmptyPanelPress(panel, event, state)
+                        ? Clutter.EVENT_STOP
+                        : Clutter.EVENT_PROPAGATE;
                 });
                 const destroyId = panel !== Main.panel
                     ? panel.connect('destroy', () => this._panelPressHandlers.delete(panel))

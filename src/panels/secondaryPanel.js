@@ -72,7 +72,7 @@ export function allocatePanelChildren(panel, box, adaptive = true) {
  */
 export const SecondaryPanel = GObject.registerClass(
 class SecondaryPanel extends St.Widget {
-    _init(monitorDescriptor, settings, customHeight = 0, adaptiveAllocation = true) {
+    _init(monitorDescriptor, settings, customHeight = 0, adaptiveAllocation = true, compactSpacing = false) {
         super._init({
             name: 'panel',
             reactive: true,
@@ -86,6 +86,7 @@ class SecondaryPanel extends St.Widget {
         this.connector = monitorDescriptor.connector;
         this._customHeight = customHeight;
         this._adaptiveAllocation = Boolean(adaptiveAllocation);
+        this._compactSpacing = false;
         this._lastResolvedHeight = 0;
         this._destroyed = false;
         this._sessionStyle = null;
@@ -131,6 +132,7 @@ class SecondaryPanel extends St.Widget {
         this._connectShellSignals();
         this._syncSessionStyle();
         this._syncSolidStyle();
+        this.setCompactSpacing(compactSpacing);
         if (Main.overview.visible)
             this.add_style_pseudo_class('overview');
     }
@@ -317,6 +319,27 @@ class SecondaryPanel extends St.Widget {
             return;
 
         this._adaptiveAllocation = next;
+        this.queue_relayout();
+    }
+
+    /**
+     * Toggles compact horizontal padding and spacing on this secondary panel.
+     *
+     * @param {boolean} enabled
+     */
+    setCompactSpacing(enabled) {
+        if (this._destroyed)
+            return;
+
+        const next = Boolean(enabled);
+        if (this._compactSpacing === next)
+            return;
+
+        this._compactSpacing = next;
+        if (next)
+            this.add_style_class_name('mms-compact-panel');
+        else
+            this.remove_style_class_name('mms-compact-panel');
         this.queue_relayout();
     }
 

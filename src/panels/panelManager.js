@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 
 import { InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -10,7 +11,9 @@ import {
     KEY_DISABLED_MONITOR_CONNECTORS,
     KEY_ENABLE_SECONDARY_PANELS,
     KEY_HOT_CORNERS_ALL,
+    KEY_NOTIFICATIONS_POSITION,
     KEY_PANEL_HEIGHT,
+    KEY_REDUCE_PANEL_SPACING,
 } from '../shared/constants.js';
 import { getMonitorDescriptors } from '../shared/monitorUtils.js';
 import { SecondaryPanel, allocatePanelChildren } from './secondaryPanel.js';
@@ -44,6 +47,8 @@ export class PanelManager {
         this._primaryHeightBackup = null;
         this._injectionManager = null;
         this._adaptiveAllocation = true;
+        this._compactSpacing = false;
+        this._origBannerAlignment = null;
         this._enabled = false;
     }
 
@@ -95,12 +100,16 @@ export class PanelManager {
             `changed::${KEY_APPLY_HEIGHT_TO_PRIMARY}`, () => this._syncPrimaryHeight(),
             `changed::${KEY_HOT_CORNERS_ALL}`, () => this._syncHotCorners(),
             `changed::${KEY_ADAPTIVE_PANEL_ALLOCATION}`, () => this._syncAdaptiveAllocation(),
+            `changed::${KEY_REDUCE_PANEL_SPACING}`, () => this._syncCompactSpacing(),
+            `changed::${KEY_NOTIFICATIONS_POSITION}`, () => this._syncNotificationPosition(),
             this
         );
 
         this._syncPrimaryHeight();
         this._syncHotCorners();
         this._syncAdaptiveAllocation();
+        this._syncCompactSpacing();
+        this._syncNotificationPosition();
         this._syncPanels();
     }
 
@@ -153,7 +162,13 @@ export class PanelManager {
             if (existing) {
                 existing.updateGeometry(desc, customHeight);
             } else {
-                const panel = new SecondaryPanel(desc, this._settings, customHeight, this._adaptiveAllocation);
+                const panel = new SecondaryPanel(
+                    desc,
+                    this._settings,
+                    customHeight,
+                    this._adaptiveAllocation,
+                    this._compactSpacing
+                );
                 this._panels.set(connector, panel);
                 topologyChanged = true;
             }
@@ -308,6 +323,58 @@ export class PanelManager {
         Main.panel?.queue_relayout();
     }
 
+    _syncCompactSpacing() {
+        const enabled = this._settings.get_boolean(KEY_REDUCE_PANEL_SPACING);
+        this._compactSpacing = enabled;
+
+        if (Main.panel) {
+            if (enabled)
+                Main.panel.add_style_class_name('mms-compact-panel');
+            else
+                Main.panel.remove_style_class_name('mms-compact-panel');
+            Main.panel.queue_relayout();
+        }
+
+        for (const panel of this.getPanels())
+            panel.setCompactSpacing(enabled);
+    }
+
+    _restoreCompactSpacing() {
+        this._compactSpacing = false;
+        if (Main.panel) {
+            Main.panel.remove_style_class_name('mms-compact-panel');
+            Main.panel.queue_relayout();
+        }
+    }
+
+    _syncNotificationPosition() {
+        const tray = Main.messageTray;
+        if (!tray)
+            return;
+
+        const pos = this._settings.get_string(KEY_NOTIFICATIONS_POSITION);
+        if (pos === 'center') {
+            this._restoreNotificationPosition();
+            return;
+        }
+
+        if (this._origBannerAlignment === null)
+            this._origBannerAlignment = tray.bannerAlignment;
+
+        tray.bannerAlignment = pos === 'left'
+            ? Clutter.ActorAlign.START
+            : Clutter.ActorAlign.END;
+    }
+
+    _restoreNotificationPosition() {
+        if (this._origBannerAlignment === null)
+            return;
+
+        if (Main.messageTray)
+            Main.messageTray.bannerAlignment = this._origBannerAlignment;
+        this._origBannerAlignment = null;
+    }
+
     destroy() {
         if (!this._enabled)
             return;
@@ -317,6 +384,8 @@ export class PanelManager {
         Main.layoutManager?.disconnectObject(this);
         this._settings?.disconnectObject(this);
 
+        this._restoreNotificationPosition();
+        this._restoreCompactSpacing();
         this._restoreAdaptiveAllocation();
         this._restoreHotCorners();
         this._restorePrimaryHeight();

@@ -583,6 +583,28 @@ export class LayoutManager {
             this._perMonitorFactories.set(role, factoryFn);
     }
 
+    /**
+     * Returns whether a canonical indicator role is currently configured as hidden.
+     *
+     * @param {string} canonicalId
+     * @returns {boolean}
+     */
+    isCanonicalHidden(canonicalId) {
+        return this._getLayout().items?.[canonicalId]?.target === 'hidden';
+    }
+
+    /**
+     * Returns the mirrored/per-monitor container actor on a secondary panel for a role.
+     *
+     * @param {string} connector
+     * @param {string} role
+     * @returns {Clutter.Actor|null}
+     */
+    getSecondaryActorForRole(connector, role) {
+        const actor = this._mirrors.get(`${connector}::${role}`) ?? null;
+        return getIndicatorContainer(actor);
+    }
+
     unregisterPerMonitorFactory(role) {
         if (!role)
             return;
