@@ -1,0 +1,715 @@
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {
+    KEY_DEFAULT_WINDOW_POLICY,
+    KEY_ENABLE_MOVE_WINDOW_SHORTCUT,
+    KEY_ENABLE_WINDOW_PLACEMENT,
+    KEY_KEEP_DIALOGS_ON_PARENT,
+    KEY_MOVE_WINDOW_OTHER_MONITOR,
+    KEY_REMEMBERED_WINDOW_MONITORS_JSON,
+    KEY_WINDOW_PLACEMENT_RULES_JSON,
+} from '../shared/constants.js';
+import {
+    computeCenteredFramePosition,
+    getStableAppKey,
+    matchWindowRule,
+    parsePlacementRulesJson,
+    parseRememberedMonitorsJson,
+    resolveTargetMonitorIndex,
+    updateRememberedMonitor,
+} from '../shared/placementModel.js';
+
+const MAX_ENFORCEMENT_ATTEMPTS = 3;
+const FULLSCREEN_SETTLE_DELAY_MS = 60;
+const REMEMBER_SAVE_DEBOUNCE_MS = 500;
+const OPEN_WINDOWS_DEBOUNCE_MS = 500;
+
+/**
+ * Manages smart monitor placement for newly launched windows (including fullscreen
+ * SDL/XWayland games), per-app rules, remembered monitors, and a move-window shortcut.
+ */
+export class PlacementManager {
+    constructor(settings, panelManager, statePublisher) {
+        this._settings = settings;
+        this._panelManager = panelManager;
+        this._statePublisher = statePublisher;
+
+        this._enabled = false;
+        this._windowTrackers = new Map();
+        this._adHocTimeouts = new Set();
+        this._userGrabWindow = null;
+        this._lastFocusedMonitorIndex = -1;
+        this._rules = [];
+        this._rememberedMonitors = {};
+        this._placementEnabled = true;
+        this._defaultPolicy = 'system';
+        this._keepDialogsOnParent = true;
+        this._ignoreRememberedChange = false;
+        this._rememberSaveTimeoutId = 0;
+        this._publishWindowsTimeoutId = 0;
+        this._keybindingRegistered = false;
+    }
+
+    enable() {
+        if (this._enabled)
+            return;
+
+        this._enabled = true;
+        this._placementEnabled = this._settings.get_boolean(KEY_ENABLE_WINDOW_PLACEMENT);
+        this._defaultPolicy = this._settings.get_string(KEY_DEFAULT_WINDOW_POLICY);
+        this._keepDialogsOnParent = this._settings.get_boolean(KEY_KEEP_DIALOGS_ON_PARENT);
+        this._rules = parsePlacementRulesJson(
+            this._settings.get_string(KEY_WINDOW_PLACEMENT_RULES_JSON)
+        );
+        this._rememberedMonitors = parseRememberedMonitorsJson(
+            this._settings.get_string(KEY_REMEMBERED_WINDOW_MONITORS_JSON)
+        );
+        this._updateLastFocusedMonitor();
+
+        for (const actor of global.get_window_actors()) {
+            const metaWindow = actor?.meta_window ?? null;
+            if (metaWindow)
+                this._trackWindow(metaWindow, { applyPlacement: false });
+        }
+
+        global.display.connectObject(
+            'window-created', (_display, metaWindow) => this._onWindowCreated(metaWindow),
+            'window-entered-monitor', (_display, _monitorIdx, metaWindow) => {
+                this._onWindowEnteredMonitor(metaWindow);
+            },
+            'grab-op-begin', (_display, metaWindow) => {
+                this._userGrabWindow = metaWindow ?? null;
+            },
+            'grab-op-end', (_display, metaWindow) => {
+                if (this._userGrabWindow === metaWindow && metaWindow) {
+                    this._userGrabWindow = null;
+                    this._stopEnforcement(metaWindow);
+                    this._recordWindowMonitor(metaWindow);
+                    this._schedulePublishOpenWindows();
+                } else {
+                    this._userGrabWindow = null;
+                }
+            },
+            'notify::focus-window', () => this._updateLastFocusedMonitor(),
+            this
+        );
+
+        Main.layoutManager.connectObject(
+            'monitors-changed', () => this._schedulePublishOpenWindows(),
+            this
+        );
+
+        this._settings.connectObject(
+            `changed::${KEY_ENABLE_WINDOW_PLACEMENT}`, () => {
+                this._placementEnabled = this._settings.get_boolean(KEY_ENABLE_WINDOW_PLACEMENT);
+            },
+            `changed::${KEY_DEFAULT_WINDOW_POLICY}`, () => {
+                this._defaultPolicy = this._settings.get_string(KEY_DEFAULT_WINDOW_POLICY);
+            },
+            `changed::${KEY_KEEP_DIALOGS_ON_PARENT}`, () => {
+                this._keepDialogsOnParent = this._settings.get_boolean(KEY_KEEP_DIALOGS_ON_PARENT);
+            },
+            `changed::${KEY_WINDOW_PLACEMENT_RULES_JSON}`, () => {
+                this._rules = parsePlacementRulesJson(
+                    this._settings.get_string(KEY_WINDOW_PLACEMENT_RULES_JSON)
+                );
+            },
+            `changed::${KEY_REMEMBERED_WINDOW_MONITORS_JSON}`, () => {
+                if (!this._ignoreRememberedChange) {
+                    this._rememberedMonitors = parseRememberedMonitorsJson(
+                        this._settings.get_string(KEY_REMEMBERED_WINDOW_MONITORS_JSON)
+                    );
+                }
+            },
+            `changed::${KEY_ENABLE_MOVE_WINDOW_SHORTCUT}`, () => this._syncKeybinding(),
+            `changed::${KEY_MOVE_WINDOW_OTHER_MONITOR}`, () => this._syncKeybinding(),
+            this
+        );
+
+        this._syncKeybinding();
+        this._schedulePublishOpenWindows();
+    }
+
+    _updateLastFocusedMonitor() {
+        const focusWin = global.display.focus_window;
+        if (focusWin && !focusWin.is_override_redirect?.()) {
+            const idx = focusWin.get_monitor?.() ?? -1;
+            if (idx >= 0)
+                this._lastFocusedMonitorIndex = idx;
+        }
+    }
+
+    _getCursorMonitorIndex() {
+        const [x, y] = global.get_pointer();
+        const monitors = Main.layoutManager.monitors ?? [];
+        const found = monitors.findIndex(m =>
+            x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+
+        return found >= 0 ? found : Main.layoutManager.primaryIndex;
+    }
+
+    _extractWindowInfo(metaWindow) {
+        const app = Shell.WindowTracker.get_default().get_window_app(metaWindow);
+        return {
+            appId: app?.get_id?.() ?? '',
+            appName: app?.get_name?.() ?? '',
+            gtkAppId: metaWindow.get_gtk_application_id?.() ?? '',
+            sandboxedAppId: metaWindow.get_sandboxed_app_id?.() ?? '',
+            wmClass: metaWindow.get_wm_class?.() ?? '',
+            wmClassInstance: metaWindow.get_wm_class_instance?.() ?? '',
+            title: metaWindow.get_title?.() ?? '',
+        };
+    }
+
+    _isManageableWindow(metaWindow, { checkTransient = true } = {}) {
+        if (!metaWindow)
+            return false;
+        if (metaWindow.is_override_redirect?.())
+            return false;
+        if (metaWindow.get_window_type?.() !== Meta.WindowType.NORMAL)
+            return false;
+
+        if (checkTransient &&
+            this._keepDialogsOnParent &&
+            metaWindow.get_transient_for?.() !== null)
+            return false;
+
+        return true;
+    }
+
+    _getWindowId(metaWindow) {
+        return metaWindow?.get_id?.() ?? metaWindow;
+    }
+
+    _addTimeout(timeoutSet, delayMs, callback) {
+        let id = 0;
+        id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+            timeoutSet.delete(id);
+            return callback();
+        });
+        timeoutSet.add(id);
+        return id;
+    }
+
+    _clearTrackerSignals(tracker) {
+        for (const sigId of tracker.signalIds) {
+            try {
+                tracker.metaWindow.disconnect(sigId);
+            } catch (_e) {
+            }
+        }
+        tracker.signalIds = [];
+
+        if (tracker.actor && tracker.actorSignalIds.length > 0) {
+            for (const sigId of tracker.actorSignalIds) {
+                try {
+                    tracker.actor.disconnect(sigId);
+                } catch (_e) {
+                }
+            }
+        }
+        tracker.actorSignalIds = [];
+        tracker.actor = null;
+    }
+
+    _stopEnforcement(metaWindow) {
+        const tracker = this._windowTrackers.get(this._getWindowId(metaWindow));
+        if (!tracker)
+            return;
+
+        tracker.enforceUntil = 0;
+        for (const sigId of tracker.enforceSignalIds) {
+            try {
+                tracker.metaWindow.disconnect(sigId);
+            } catch (_e) {
+            }
+        }
+        tracker.enforceSignalIds = [];
+    }
+
+    _cleanupTracker(winId) {
+        const tracker = this._windowTrackers.get(winId);
+        if (!tracker)
+            return;
+
+        tracker.unmanaged = true;
+        this._stopEnforcement(tracker.metaWindow);
+        this._clearTrackerSignals(tracker);
+
+        for (const tid of tracker.timeoutIds)
+            GLib.source_remove(tid);
+        tracker.timeoutIds.clear();
+
+        this._windowTrackers.delete(winId);
+    }
+
+    _trackWindow(metaWindow, { applyPlacement = false } = {}) {
+        const winId = this._getWindowId(metaWindow);
+        if (this._windowTrackers.has(winId))
+            return this._windowTrackers.get(winId);
+
+        const tracker = {
+            metaWindow,
+            actor: null,
+            unmanaged: false,
+            signalIds: [],
+            actorSignalIds: [],
+            enforceSignalIds: [],
+            timeoutIds: new Set(),
+            cursorMonitorIndex: applyPlacement ? this._getCursorMonitorIndex() : -1,
+            focusedMonitorIndex: applyPlacement ? this._lastFocusedMonitorIndex : -1,
+            targetMonitorIndex: -1,
+            enforceUntil: 0,
+            attempts: 0,
+            moveInFlight: false,
+            evaluated: false,
+        };
+
+        this._windowTrackers.set(winId, tracker);
+
+        tracker.signalIds.push(metaWindow.connect('unmanaged', () => {
+            if (this._isManageableWindow(metaWindow, { checkTransient: true }))
+                this._recordWindowMonitor(metaWindow);
+            if (this._userGrabWindow === metaWindow)
+                this._userGrabWindow = null;
+            this._cleanupTracker(winId);
+            this._schedulePublishOpenWindows();
+        }));
+
+        if (!applyPlacement)
+            return tracker;
+
+        let shownSig = 0;
+        shownSig = metaWindow.connect('shown', () => {
+            try {
+                metaWindow.disconnect(shownSig);
+            } catch (_e) {
+            }
+            tracker.signalIds = tracker.signalIds.filter(id => id !== shownSig);
+            this._evaluateInitialPlacement(tracker);
+            this._schedulePublishOpenWindows();
+        });
+        tracker.signalIds.push(shownSig);
+
+        const actor = metaWindow.get_compositor_private?.() ?? null;
+        if (actor) {
+            tracker.actor = actor;
+            let firstFrameSig = 0;
+            firstFrameSig = actor.connect('first-frame', () => {
+                try {
+                    actor.disconnect(firstFrameSig);
+                } catch (_e) {
+                }
+                tracker.actorSignalIds = tracker.actorSignalIds.filter(id => id !== firstFrameSig);
+                this._evaluateInitialPlacement(tracker);
+                this._schedulePublishOpenWindows();
+            });
+            tracker.actorSignalIds.push(firstFrameSig);
+        }
+
+        const initialInfo = this._extractWindowInfo(metaWindow);
+        if ((initialInfo.appId || initialInfo.wmClass) && metaWindow.get_monitor?.() >= 0)
+            this._evaluateInitialPlacement(tracker);
+
+        return tracker;
+    }
+
+    _onWindowCreated(metaWindow) {
+        if (!metaWindow || metaWindow.is_override_redirect?.())
+            return;
+
+        const shouldPlace =
+            this._placementEnabled &&
+            this._isManageableWindow(metaWindow, { checkTransient: true });
+
+        this._trackWindow(metaWindow, { applyPlacement: shouldPlace });
+        this._schedulePublishOpenWindows();
+    }
+
+    _evaluateInitialPlacement(tracker) {
+        if (!this._enabled || tracker.unmanaged)
+            return;
+
+        const metaWindow = tracker.metaWindow;
+        if (!this._placementEnabled ||
+            !this._isManageableWindow(metaWindow, { checkTransient: true }))
+            return;
+
+        if (this._userGrabWindow === metaWindow)
+            return;
+
+        const info = this._extractWindowInfo(metaWindow);
+        const matchedRule = matchWindowRule(info, this._rules);
+
+        const targetPolicy = matchedRule
+            ? matchedRule.target
+            : this._defaultPolicy;
+
+        const monitors = this._panelManager.getMonitorDescriptors();
+        const appKey = getStableAppKey(info);
+        const rememberedConnector = appKey ? (this._rememberedMonitors[appKey] ?? null) : null;
+
+        const targetMonitorIndex = resolveTargetMonitorIndex({
+            target: targetPolicy,
+            monitors,
+            cursorMonitorIndex: tracker.cursorMonitorIndex,
+            focusedMonitorIndex: tracker.focusedMonitorIndex,
+            rememberedConnector,
+        });
+
+        if (targetMonitorIndex < 0)
+            return;
+
+        const enforceMs = matchedRule ? matchedRule.enforceMs : 800;
+        const alreadySetTarget = tracker.targetMonitorIndex === targetMonitorIndex;
+        tracker.targetMonitorIndex = targetMonitorIndex;
+
+        if (!alreadySetTarget && enforceMs > 0)
+            this._attachEnforcement(tracker, enforceMs);
+
+        if (metaWindow.get_monitor?.() !== targetMonitorIndex &&
+            tracker.attempts < MAX_ENFORCEMENT_ATTEMPTS &&
+            !tracker.moveInFlight) {
+            tracker.attempts += 1;
+            this.moveWindowToMonitor(metaWindow, targetMonitorIndex, { tracker });
+        }
+
+        tracker.evaluated = true;
+    }
+
+    _attachEnforcement(tracker, enforceMs) {
+        const metaWindow = tracker.metaWindow;
+        tracker.enforceUntil = GLib.get_monotonic_time() + enforceMs * 1000;
+
+        const checkEnforce = () => {
+            if (!this._enabled || tracker.unmanaged)
+                return;
+
+            if (this._userGrabWindow === metaWindow ||
+                GLib.get_monotonic_time() > tracker.enforceUntil ||
+                tracker.attempts >= MAX_ENFORCEMENT_ATTEMPTS) {
+                this._stopEnforcement(metaWindow);
+                return;
+            }
+
+            if (tracker.moveInFlight || tracker.targetMonitorIndex < 0)
+                return;
+
+            if (metaWindow.get_monitor?.() !== tracker.targetMonitorIndex) {
+                tracker.attempts += 1;
+                this.moveWindowToMonitor(metaWindow, tracker.targetMonitorIndex, { tracker });
+            }
+        };
+
+        if (tracker.enforceSignalIds.length === 0) {
+            tracker.enforceSignalIds.push(
+                metaWindow.connect('size-changed', checkEnforce),
+                metaWindow.connect('position-changed', checkEnforce)
+            );
+        }
+    }
+
+    _onWindowEnteredMonitor(metaWindow) {
+        if (!this._enabled || !metaWindow)
+            return;
+
+        this._schedulePublishOpenWindows();
+
+        const tracker = this._windowTrackers.get(this._getWindowId(metaWindow));
+        if (!tracker || tracker.unmanaged || tracker.moveInFlight)
+            return;
+
+        if (this._userGrabWindow === metaWindow)
+            return;
+
+        if (tracker.targetMonitorIndex >= 0 &&
+            GLib.get_monotonic_time() <= tracker.enforceUntil &&
+            tracker.attempts < MAX_ENFORCEMENT_ATTEMPTS &&
+            metaWindow.get_monitor?.() !== tracker.targetMonitorIndex) {
+            tracker.attempts += 1;
+            this.moveWindowToMonitor(metaWindow, tracker.targetMonitorIndex, { tracker });
+        }
+    }
+
+    /**
+     * Moves `metaWindow` to `targetMonitorIndex`, preserving fullscreen and maximized states
+     * and centering floating windows if XWayland/SDL left coordinates off-monitor.
+     *
+     * @param {Meta.Window} metaWindow
+     * @param {number} targetMonitorIndex
+     * @param {{centerIfUnchanged?: boolean, tracker?: object|null}} options
+     * @returns {boolean}
+     */
+    moveWindowToMonitor(metaWindow, targetMonitorIndex, { centerIfUnchanged = true, tracker = null } = {}) {
+        const monitors = Main.layoutManager.monitors ?? [];
+        if (!metaWindow || targetMonitorIndex < 0 || targetMonitorIndex >= monitors.length)
+            return false;
+
+        if (metaWindow.get_monitor?.() === targetMonitorIndex)
+            return false;
+
+        const winId = this._getWindowId(metaWindow);
+        const resolvedTracker = tracker ?? this._windowTrackers.get(winId) ?? null;
+
+        const wasFullscreen = metaWindow.is_fullscreen?.() ?? false;
+        const maxFlags = metaWindow.get_maximize_flags?.() ?? 0;
+        const noneFlag = Meta.MaximizeFlags?.NONE ?? 0;
+
+        if (resolvedTracker)
+            resolvedTracker.moveInFlight = true;
+
+        try {
+            if (wasFullscreen) {
+                metaWindow.unmake_fullscreen();
+                metaWindow.move_to_monitor(targetMonitorIndex);
+
+                const timeoutSet = resolvedTracker ? resolvedTracker.timeoutIds : this._adHocTimeouts;
+                this._addTimeout(timeoutSet, FULLSCREEN_SETTLE_DELAY_MS, () => {
+                    if (!this._enabled || resolvedTracker?.unmanaged)
+                        return GLib.SOURCE_REMOVE;
+
+                    try {
+                        if (metaWindow.get_monitor?.() !== targetMonitorIndex)
+                            metaWindow.move_to_monitor(targetMonitorIndex);
+                        metaWindow.make_fullscreen();
+                    } catch (_e) {
+                    } finally {
+                        if (resolvedTracker)
+                            resolvedTracker.moveInFlight = false;
+                    }
+                    return GLib.SOURCE_REMOVE;
+                });
+
+                this._schedulePublishOpenWindows();
+                return true;
+            }
+
+            if (maxFlags && maxFlags !== noneFlag) {
+                if (typeof metaWindow.set_unmaximize_flags === 'function')
+                    metaWindow.set_unmaximize_flags(maxFlags);
+                else
+                    metaWindow.unmaximize(maxFlags);
+
+                metaWindow.move_to_monitor(targetMonitorIndex);
+
+                if (typeof metaWindow.set_maximize_flags === 'function')
+                    metaWindow.set_maximize_flags(maxFlags);
+                else
+                    metaWindow.maximize(maxFlags);
+            } else {
+                metaWindow.move_to_monitor(targetMonitorIndex);
+
+                if (centerIfUnchanged) {
+                    const rect = metaWindow.get_frame_rect?.();
+                    const workArea =
+                        metaWindow.get_work_area_for_monitor?.(targetMonitorIndex) ??
+                        Main.layoutManager.getWorkAreaForMonitor(targetMonitorIndex);
+
+                    if (rect && workArea &&
+                        (rect.x < workArea.x ||
+                            rect.x >= workArea.x + workArea.width ||
+                            rect.y < workArea.y ||
+                            rect.y >= workArea.y + workArea.height)) {
+                        const pos = computeCenteredFramePosition(rect, workArea);
+                        metaWindow.move_frame(false, pos.x, pos.y);
+                    }
+                }
+            }
+        } catch (_e) {
+        }
+
+        if (resolvedTracker)
+            resolvedTracker.moveInFlight = false;
+
+        this._schedulePublishOpenWindows();
+        return true;
+    }
+
+    _recordWindowMonitor(metaWindow) {
+        if (!metaWindow || !this._enabled)
+            return;
+
+        const info = this._extractWindowInfo(metaWindow);
+        const appKey = getStableAppKey(info);
+        if (!appKey)
+            return;
+
+        const monitorIndex = metaWindow.get_monitor?.() ?? -1;
+        const monitors = this._panelManager.getMonitorDescriptors();
+        const desc = monitors.find(m => m.index === monitorIndex);
+        if (!desc?.connector)
+            return;
+
+        if (this._rememberedMonitors[appKey] === desc.connector)
+            return;
+
+        this._rememberedMonitors = updateRememberedMonitor(
+            this._rememberedMonitors,
+            appKey,
+            desc.connector
+        );
+        this._scheduleSaveRememberedMonitors();
+    }
+
+    _scheduleSaveRememberedMonitors() {
+        if (this._rememberSaveTimeoutId)
+            return;
+
+        this._rememberSaveTimeoutId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            REMEMBER_SAVE_DEBOUNCE_MS,
+            () => {
+                this._rememberSaveTimeoutId = 0;
+                if (!this._enabled)
+                    return GLib.SOURCE_REMOVE;
+
+                this._ignoreRememberedChange = true;
+                try {
+                    const payload = JSON.stringify(this._rememberedMonitors);
+                    if (this._settings.get_string(KEY_REMEMBERED_WINDOW_MONITORS_JSON) !== payload)
+                        this._settings.set_string(KEY_REMEMBERED_WINDOW_MONITORS_JSON, payload);
+                } finally {
+                    this._ignoreRememberedChange = false;
+                }
+
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _syncKeybinding() {
+        const shouldRegister = this._settings.get_boolean(KEY_ENABLE_MOVE_WINDOW_SHORTCUT);
+
+        if (this._keybindingRegistered) {
+            try {
+                Main.wm.removeKeybinding(KEY_MOVE_WINDOW_OTHER_MONITOR);
+            } catch (_e) {
+            }
+            this._keybindingRegistered = false;
+        }
+
+        if (!shouldRegister || !this._enabled)
+            return;
+
+        try {
+            Main.wm.addKeybinding(
+                KEY_MOVE_WINDOW_OTHER_MONITOR,
+                this._settings,
+                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+                Shell.ActionMode.NORMAL,
+                () => this._moveFocusedWindowToNextMonitor()
+            );
+            this._keybindingRegistered = true;
+        } catch (_e) {
+        }
+    }
+
+    _moveFocusedWindowToNextMonitor() {
+        const win = global.display.focus_window;
+        if (!win || !this._isManageableWindow(win, { checkTransient: false }))
+            return;
+
+        const monitors = Main.layoutManager.monitors ?? [];
+        if (monitors.length <= 1)
+            return;
+
+        const currentIndex = win.get_monitor?.() ?? 0;
+        const nextIndex = (currentIndex + 1) % monitors.length;
+
+        this._stopEnforcement(win);
+        this.moveWindowToMonitor(win, nextIndex);
+        this._recordWindowMonitor(win);
+    }
+
+    _schedulePublishOpenWindows() {
+        if (!this._enabled || this._publishWindowsTimeoutId)
+            return;
+
+        this._publishWindowsTimeoutId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            OPEN_WINDOWS_DEBOUNCE_MS,
+            () => {
+                this._publishWindowsTimeoutId = 0;
+                if (this._enabled)
+                    this._publishOpenWindows();
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _publishOpenWindows() {
+        if (!this._enabled || !this._statePublisher)
+            return;
+
+        const monitors = this._panelManager.getMonitorDescriptors();
+        const connectorByIndex = new Map(monitors.map(m => [m.index, m.connector]));
+        const openWindows = [];
+
+        for (const actor of global.get_window_actors()) {
+            const win = actor?.meta_window ?? null;
+            if (!win || !this._isManageableWindow(win, { checkTransient: false }))
+                continue;
+
+            const info = this._extractWindowInfo(win);
+            const monitorIdx = win.get_monitor?.() ?? -1;
+
+            openWindows.push({
+                id: String(win.get_id?.() ?? ''),
+                title: info.title,
+                appId: info.appId,
+                appName: info.appName,
+                wmClass: info.wmClass,
+                wmClassInstance: info.wmClassInstance,
+                monitorConnector: connectorByIndex.get(monitorIdx) ?? `monitor-${monitorIdx}`,
+                isFullscreen: Boolean(win.is_fullscreen?.()),
+            });
+        }
+
+        this._statePublisher.setOpenWindows(openWindows);
+    }
+
+    destroy() {
+        if (!this._enabled)
+            return;
+
+        this._enabled = false;
+
+        if (this._rememberSaveTimeoutId) {
+            GLib.source_remove(this._rememberSaveTimeoutId);
+            this._rememberSaveTimeoutId = 0;
+        }
+
+        if (this._publishWindowsTimeoutId) {
+            GLib.source_remove(this._publishWindowsTimeoutId);
+            this._publishWindowsTimeoutId = 0;
+        }
+
+        for (const tid of this._adHocTimeouts)
+            GLib.source_remove(tid);
+        this._adHocTimeouts.clear();
+
+        if (this._keybindingRegistered) {
+            try {
+                Main.wm.removeKeybinding(KEY_MOVE_WINDOW_OTHER_MONITOR);
+            } catch (_e) {
+            }
+            this._keybindingRegistered = false;
+        }
+
+        global.display?.disconnectObject(this);
+        Main.layoutManager?.disconnectObject(this);
+        this._settings?.disconnectObject(this);
+
+        for (const winId of Array.from(this._windowTrackers.keys()))
+            this._cleanupTracker(winId);
+
+        this._userGrabWindow = null;
+        this._statePublisher = null;
+        this._panelManager = null;
+        this._settings = null;
+    }
+}

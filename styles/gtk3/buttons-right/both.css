@@ -1,0 +1,26 @@
+.maximized > headerbar:not(.selection-mode),
+.maximized > .titlebar:not(.selection-mode),
+.maximized headerbar:last-child:not(.selection-mode),
+.maximized .titlebar:last-child:not(.selection-mode),
+.maximized .windowhandle:not(.selection-mode),
+.tiled > headerbar:not(.selection-mode),
+.tiled > .titlebar:not(.selection-mode),
+.tiled headerbar:last-child:not(.selection-mode),
+.tiled .titlebar:last-child:not(.selection-mode),
+.tiled .windowhandle:not(.selection-mode) {
+  padding-right: 0;
+}
+
+.maximized headerbar > box.right,
+.maximized .titlebar > box.right,
+.tiled headerbar > box.right,
+.tiled .titlebar > box.right {
+  margin: 0 -200px 0 0;
+  opacity: 0;
+}
+
+.maximized .titlebar.default-decoration,
+.tiled .titlebar.default-decoration {
+  margin: -200px 0 0;
+  opacity: 0;
+}

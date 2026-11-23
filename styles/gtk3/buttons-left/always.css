@@ -1,0 +1,15 @@
+window headerbar:not(.selection-mode),
+window .titlebar:not(.selection-mode) {
+  padding-left: 0;
+}
+
+window headerbar > box.left,
+window .titlebar > box.left {
+  margin: 0 0 0 -200px;
+  opacity: 0;
+}
+
+window .titlebar.default-decoration {
+  margin: -200px 0 0;
+  opacity: 0;
+}

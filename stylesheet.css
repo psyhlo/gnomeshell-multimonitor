@@ -1,0 +1,144 @@
+/* Minimal, theme-respecting styles for Multi-Monitor Suite */
+
+.mms-activities-button {
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+/* Per-monitor window title indicator */
+.mms-window-title-box {
+    spacing: 6px;
+}
+
+.mms-window-title-label {
+    font-weight: 600;
+}
+
+/* Per-monitor window controls */
+#panel .panel-button.mms-window-controls {
+    -natural-hpadding: 4px;
+    -minimum-hpadding: 2px;
+    box-shadow: none;
+    background-color: transparent;
+}
+
+#panel .panel-button.mms-window-controls:hover,
+#panel .panel-button.mms-window-controls:focus {
+    box-shadow: none;
+}
+
+.mms-window-controls-box {
+    spacing: 6px;
+}
+
+.mms-window-btn {
+    border-radius: 999px;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    margin: 0;
+    transition-duration: 120ms;
+}
+
+/* Style 1: Nordic colored dots */
+.mms-style-nordic .mms-window-btn {
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+}
+
+.mms-style-nordic .mms-btn-minimize {
+    background-color: #e5c890;
+}
+
+.mms-style-nordic .mms-btn-maximize {
+    background-color: #a6d189;
+}
+
+.mms-style-nordic .mms-btn-close {
+    background-color: #e78284;
+}
+
+.mms-style-nordic.mms-unfocused .mms-btn-minimize {
+    background-color: rgba(229, 200, 144, 0.55);
+}
+
+.mms-style-nordic.mms-unfocused .mms-btn-maximize {
+    background-color: rgba(166, 209, 137, 0.55);
+}
+
+.mms-style-nordic.mms-unfocused .mms-btn-close {
+    background-color: rgba(231, 130, 132, 0.55);
+}
+
+.mms-style-nordic .mms-btn-minimize:hover,
+.mms-style-nordic .mms-btn-minimize:active {
+    background-color: #ebcb8b;
+}
+
+.mms-style-nordic .mms-btn-maximize:hover,
+.mms-style-nordic .mms-btn-maximize:active {
+    background-color: #a3be8c;
+}
+
+.mms-style-nordic .mms-btn-close:hover,
+.mms-style-nordic .mms-btn-close:active {
+    background-color: #bf616a;
+}
+
+.mms-style-nordic .mms-btn-icon {
+    icon-size: 10px;
+    color: transparent;
+}
+
+.mms-style-nordic .mms-window-btn:hover .mms-btn-icon,
+.mms-style-nordic .mms-window-btn:active .mms-btn-icon {
+    color: #2e3440;
+}
+
+/* Style 2: GNOME Symbolic */
+.mms-style-symbolic .mms-window-btn {
+    width: 22px;
+    height: 22px;
+    background-color: transparent;
+}
+
+.mms-style-symbolic .mms-btn-icon {
+    icon-size: 14px;
+    color: #ffffff;
+}
+
+.mms-style-symbolic .mms-window-btn:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.mms-style-symbolic .mms-window-btn:active {
+    background-color: rgba(255, 255, 255, 0.28);
+}
+
+/* Style 3: Colored Symbolic */
+.mms-style-colored-symbolic .mms-window-btn {
+    width: 22px;
+    height: 22px;
+    background-color: transparent;
+}
+
+.mms-style-colored-symbolic .mms-btn-icon {
+    icon-size: 14px;
+    color: #ffffff;
+}
+
+.mms-style-colored-symbolic .mms-btn-minimize:hover {
+    background-color: rgba(229, 200, 144, 0.28);
+    color: #e5c890;
+}
+
+.mms-style-colored-symbolic .mms-btn-maximize:hover {
+    background-color: rgba(166, 209, 137, 0.28);
+    color: #a6d189;
+}
+
+.mms-style-colored-symbolic .mms-btn-close:hover {
+    background-color: rgba(231, 130, 132, 0.34);
+    color: #e78284;
+}

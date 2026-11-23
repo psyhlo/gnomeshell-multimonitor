@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="multimonitor-suite">
+  <schema id="org.gnome.shell.extensions.multimonitor-suite"
+          path="/org/gnome/shell/extensions/multimonitor-suite/">
+
+    <key name="enable-secondary-panels" type="b">
+      <default>true</default>
+      <summary>Enable secondary panels</summary>
+      <description>Show native top bars on secondary monitors.</description>
+    </key>
+
+    <key name="disabled-monitor-connectors" type="as">
+      <default>[]</default>
+      <summary>Disabled monitor connectors</summary>
+      <description>Monitor connector names (e.g. DP-3) where secondary top bars are disabled.</description>
+    </key>
+
+    <key name="panel-height" type="i">
+      <default>0</default>
+      <range min="0" max="120"/>
+      <summary>Panel height</summary>
+      <description>Custom panel height in pixels. Set to 0 to match the primary GNOME top bar height.</description>
+    </key>
+
+    <key name="apply-height-to-primary" type="b">
+      <default>false</default>
+      <summary>Apply custom height to primary panel</summary>
+      <description>Apply the custom panel height to the primary monitor top bar as well.</description>
+    </key>
+
+    <key name="enable-hot-corners-all-monitors" type="b">
+      <default>false</default>
+      <summary>Enable hot corners on all monitors</summary>
+      <description>Allow top-left overview hot corners on every monitor when GNOME hot corners are enabled.</description>
+    </key>
+
+    <key name="adaptive-panel-allocation" type="b">
+      <default>true</default>
+      <summary>Adaptive panel space sharing</summary>
+      <description>Shift the center zone into unused top bar space when left or right indicators overflow half the panel width.</description>
+    </key>
+
+    <key name="manage-primary-panel-layout" type="b">
+      <default>true</default>
+      <summary>Manage primary panel layout</summary>
+      <description>Apply configured zone and indicator ordering to the primary top bar as well as secondary bars.</description>
+    </key>
+
+    <key name="default-new-indicator-target" type="s">
+      <default>'primary'</default>
+      <choices>
+        <choice value="primary"/>
+        <choice value="both"/>
+      </choices>
+      <summary>Default target for new indicators</summary>
+      <description>Default monitor placement for newly discovered third-party panel indicators.</description>
+    </key>
+
+    <key name="indicator-layout-json" type="s">
+      <default>'{}'</default>
+      <summary>Indicator layout state</summary>
+      <description>Serialized JSON storing indicator zone placement, ordering, and monitor targets.</description>
+    </key>
+
+    <key name="discovered-state-json" type="s">
+      <default>'{}'</default>
+      <summary>Discovered runtime state</summary>
+      <description>Serialized JSON published by the extension runtime describing connected monitors, active indicators, and open windows.</description>
+    </key>
+
+    <key name="layout-reset-nonce" type="i">
+      <default>0</default>
+      <summary>Layout reset nonce</summary>
+      <description>Incremented by preferences to request a full restoration of the original panel layout.</description>
+    </key>
+
+    <key name="enable-window-placement" type="b">
+      <default>true</default>
+      <summary>Enable smart monitor window placement</summary>
+      <description>Automatically place newly launched windows onto their configured or policy-selected monitor.</description>
+    </key>
+
+    <key name="default-window-monitor-policy" type="s">
+      <default>'system'</default>
+      <choices>
+        <choice value="system"/>
+        <choice value="cursor"/>
+        <choice value="primary"/>
+        <choice value="focused"/>
+        <choice value="remember"/>
+      </choices>
+      <summary>Default monitor policy for new windows</summary>
+      <description>Default monitor selection policy for newly opened normal windows that do not match an app rule.</description>
+    </key>
+
+    <key name="keep-dialogs-on-parent-monitor" type="b">
+      <default>true</default>
+      <summary>Keep child dialogs on parent monitor</summary>
+      <description>Leave transient child dialogs on the same monitor as their parent window.</description>
+    </key>
+
+    <key name="window-placement-rules-json" type="s">
+      <default>'[]'</default>
+      <summary>Application window placement rules</summary>
+      <description>Serialized JSON array of per-application monitor placement rules.</description>
+    </key>
+
+    <key name="remembered-window-monitors-json" type="s">
+      <default>'{}'</default>
+      <summary>Remembered application monitors</summary>
+      <description>Serialized JSON mapping application keys to their last used monitor connector.</description>
+    </key>
+
+    <key name="enable-move-window-shortcut" type="b">
+      <default>true</default>
+      <summary>Enable move-window shortcut</summary>
+      <description>Register the global shortcut to move the focused window to the other monitor.</description>
+    </key>
+
+    <key name="move-window-other-monitor" type="as">
+      <default>['&lt;Super&gt;&lt;Shift&gt;m']</default>
+      <summary>Move focused window to other monitor</summary>
+      <description>Keyboard shortcut to move the currently focused window to the next monitor.</description>
+    </key>
+
+    <key name="enable-titlebar-merge" type="b">
+      <default>true</default>
+      <summary>Enable per-monitor titlebar merge</summary>
+      <description>Show independent per-monitor window titles and window control buttons in each top panel and optionally hide native titlebars.</description>
+    </key>
+
+    <key name="show-window-controls-mode" type="s">
+      <default>'always'</default>
+      <choices>
+        <choice value="always"/>
+        <choice value="maximized"/>
+        <choice value="both"/>
+        <choice value="never"/>
+      </choices>
+      <summary>Show window controls mode</summary>
+      <description>When to display per-monitor minimize, maximize, and close buttons in each panel.</description>
+    </key>
+
+    <key name="window-controls-style" type="s">
+      <default>'nordic'</default>
+      <choices>
+        <choice value="nordic"/>
+        <choice value="symbolic"/>
+        <choice value="colored-symbolic"/>
+      </choices>
+      <summary>Window controls button style</summary>
+      <description>Visual style of the per-monitor window control buttons.</description>
+    </key>
+
+    <key name="show-window-title-mode" type="s">
+      <default>'always'</default>
+      <choices>
+        <choice value="always"/>
+        <choice value="maximized"/>
+        <choice value="both"/>
+        <choice value="never"/>
+      </choices>
+      <summary>Show window title mode</summary>
+      <description>When to display the active/topmost window title in each monitor top panel.</description>
+    </key>
+
+    <key name="window-title-show-icon" type="b">
+      <default>true</default>
+      <summary>Show application icon in panel title</summary>
+      <description>Display the application icon next to the per-monitor window title.</description>
+    </key>
+
+    <key name="window-title-max-width" type="i">
+      <default>320</default>
+      <range min="100" max="900"/>
+      <summary>Maximum window title width</summary>
+      <description>Maximum width in pixels for the per-monitor window title label.</description>
+    </key>
+
+    <key name="hide-window-titlebars-mode" type="s">
+      <default>'maximized'</default>
+      <choices>
+        <choice value="never"/>
+        <choice value="maximized"/>
+        <choice value="both"/>
+        <choice value="always"/>
+      </choices>
+      <summary>Hide native window titlebars</summary>
+      <description>When to hide native GTK CSD and XWayland window titlebars.</description>
+    </key>
+
+    <key name="panel-double-click-action" type="s">
+      <default>'toggle-maximize'</default>
+      <choices>
+        <choice value="none"/>
+        <choice value="toggle-maximize"/>
+      </choices>
+      <summary>Empty panel double-click action</summary>
+      <description>Action performed when double-clicking empty space on a monitor top panel.</description>
+    </key>
+
+    <key name="panel-middle-click-action" type="s">
+      <default>'minimize'</default>
+      <choices>
+        <choice value="none"/>
+        <choice value="minimize"/>
+        <choice value="lower"/>
+      </choices>
+      <summary>Empty panel middle-click action</summary>
+      <description>Action performed when middle-clicking empty space on a monitor top panel.</description>
+    </key>
+
+  </schema>
+</schemalist>

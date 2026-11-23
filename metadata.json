@@ -1,0 +1,8 @@
+{
+  "uuid": "multimonitor-suite@psyhlo",
+  "name": "Multi-Monitor Suite",
+  "description": "Unified multi-monitor experience for GNOME Shell: native secondary top bars, non-destructive indicator layout manager, smart window placement, and per-monitor titlebar merge.",
+  "shell-version": ["48", "49", "50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.multimonitor-suite",
+  "version": 1
+}
