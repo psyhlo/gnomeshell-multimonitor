@@ -590,7 +590,7 @@ export class LayoutManager {
      * @returns {boolean}
      */
     isCanonicalHidden(canonicalId) {
-        return this._getLayout().items?.[canonicalId]?.target === 'hidden';
+        return this._getSavedLayout().items?.[canonicalId]?.target === 'hidden';
     }
 
     /**

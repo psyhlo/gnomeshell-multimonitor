@@ -580,7 +580,10 @@ export class TitlebarManager {
             this._hideActivitiesMode === 'auto';
 
         const descriptors = needDescriptors ? this._getStackedWindowDescriptors() : [];
-        this._syncActivitiesVisibility(descriptors, inOverview);
+        try {
+            this._syncActivitiesVisibility(descriptors, inOverview);
+        } catch (_e) {
+        }
 
         if (controlsMode === 'never' && titleMode === 'never') {
             for (const widget of this._controlsWidgets)

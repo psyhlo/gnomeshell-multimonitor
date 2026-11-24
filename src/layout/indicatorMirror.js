@@ -1,6 +1,7 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Pango from 'gi://Pango';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -8,8 +9,9 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 /**
- * Event-driven proxy button that visually clones a primary panel indicator via
- * Clutter.Clone and forwards clicks, PopupMenus, and scroll events natively.
+ * Event-driven proxy button that mirrors primary panel indicators using native
+ * St.Icon / St.Label widgets (falling back to height-clamped Clutter.Clone for custom
+ * drawing actors) and forwards clicks, PopupMenus, and scroll events natively.
  */
 export const MirroredIndicatorButton = GObject.registerClass(
 class MirroredIndicatorButton extends PanelMenu.Button {
@@ -32,8 +34,9 @@ class MirroredIndicatorButton extends PanelMenu.Button {
         this.track_hover = true;
 
         this._box = new St.BoxLayout({
-            y_align: Clutter.ActorAlign.FILL,
-            y_expand: true,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            y_expand: false,
         });
         this.add_child(this._box);
 
@@ -97,6 +100,77 @@ class MirroredIndicatorButton extends PanelMenu.Button {
         }
     }
 
+    _trackChildSignal(actor, signalName, callback) {
+        if (!actor?.connect)
+            return;
+
+        try {
+            const signalId = actor.connect(signalName, callback);
+            this._childTrackers.push({ actor, signalId });
+        } catch (_e) {
+        }
+    }
+
+    _isEffectivelyVisible(actor, stopActor = null) {
+        let current = actor;
+        while (current) {
+            if (current.visible === false)
+                return false;
+            if (current === stopActor)
+                return true;
+            current = current.get_parent?.() ?? null;
+        }
+        return true;
+    }
+
+    _inspectSourceTree(root) {
+        const containers = [];
+        const leaves = [];
+        const hiddenUnsupportedActors = [];
+        const visited = new Set();
+        let hasUnsupportedPaintedChild = false;
+
+        const walk = actor => {
+            if (!actor || visited.has(actor))
+                return;
+            visited.add(actor);
+
+            if (actor instanceof St.Icon || actor instanceof St.Label) {
+                leaves.push(actor);
+                return;
+            }
+
+            const isUnsupportedType =
+                actor instanceof St.DrawingArea ||
+                actor instanceof St.ScrollView ||
+                actor instanceof St.Entry ||
+                actor instanceof Clutter.Clone ||
+                (actor !== root && actor instanceof St.Button);
+
+            if (isUnsupportedType) {
+                if (this._isEffectivelyVisible(actor, root))
+                    hasUnsupportedPaintedChild = true;
+                else
+                    hiddenUnsupportedActors.push(actor);
+                return;
+            }
+
+            containers.push(actor);
+            const children = actor.get_children?.() ?? [];
+            for (const child of children)
+                walk(child);
+        };
+
+        walk(root);
+
+        return {
+            containers,
+            leaves,
+            hiddenUnsupportedActors,
+            hasUnsupportedPaintedChild,
+        };
+    }
+
     _scheduleRebuildClones() {
         if (this._destroyed || this._rebuildIdleId)
             return;
@@ -152,6 +226,153 @@ class MirroredIndicatorButton extends PanelMenu.Button {
         this._clearChildTrackers();
         this._box.destroy_all_children();
 
+        const inspection = this._inspectSourceTree(this._sourceIndicator);
+        if (!inspection.hasUnsupportedPaintedChild && inspection.leaves.length > 0)
+            this._buildNativeMirrors(inspection);
+        else
+            this._buildFallbackClones();
+    }
+
+    _buildNativeMirrors(inspection) {
+        const rootChildren = this._sourceIndicator.get_children?.() ?? [];
+        const primaryChildBox =
+            rootChildren.length === 1 && rootChildren[0] instanceof St.BoxLayout
+                ? rootChildren[0]
+                : null;
+
+        const initialBoxStyle = primaryChildBox?.get_style_class_name?.() ?? '';
+        if (this._box.get_style_class_name?.() !== initialBoxStyle)
+            this._box.set_style_class_name(initialBoxStyle);
+        this._box.clip_to_allocation = false;
+
+        if (primaryChildBox) {
+            this._trackChildSignal(primaryChildBox, 'notify::style-class', () => {
+                if (this._destroyed)
+                    return;
+                const nextStyle = primaryChildBox.get_style_class_name?.() ?? '';
+                if (this._box.get_style_class_name?.() !== nextStyle)
+                    this._box.set_style_class_name(nextStyle);
+            });
+        }
+
+        const onTreeChanged = () => this._scheduleRebuildClones();
+        const onLeafChanged = () => this._scheduleCloneSync();
+
+        for (const container of inspection.containers) {
+            if (container === this._sourceIndicator)
+                continue;
+            this._trackChildSignal(container, 'child-added', onTreeChanged);
+            this._trackChildSignal(container, 'child-removed', onTreeChanged);
+            this._trackChildSignal(container, 'notify::visible', onLeafChanged);
+        }
+
+        for (const actor of inspection.hiddenUnsupportedActors)
+            this._trackChildSignal(actor, 'notify::visible', onTreeChanged);
+
+        for (const widget of inspection.leaves) {
+            if (widget instanceof St.Icon) {
+                const iconCopy = new St.Icon({
+                    y_align: Clutter.ActorAlign.CENTER,
+                    reactive: false,
+                });
+
+                const syncIcon = () => {
+                    if (this._destroyed || !widget || !iconCopy)
+                        return;
+
+                    try {
+                        const nextStyleClass = widget.get_style_class_name?.() || 'system-status-icon';
+                        if (iconCopy.get_style_class_name?.() !== nextStyleClass)
+                            iconCopy.set_style_class_name(nextStyleClass);
+
+                        const nextInlineStyle = widget.get_style?.() ?? null;
+                        if (iconCopy.get_style?.() !== nextInlineStyle)
+                            iconCopy.set_style(nextInlineStyle);
+
+                        if (widget.gicon) {
+                            if (iconCopy.gicon !== widget.gicon)
+                                iconCopy.gicon = widget.gicon;
+                        } else {
+                            if (iconCopy.gicon)
+                                iconCopy.gicon = null;
+                            const nextIconName = widget.icon_name || '';
+                            if (iconCopy.icon_name !== nextIconName)
+                                iconCopy.icon_name = nextIconName;
+                        }
+
+                        const nextSize = widget.icon_size > 0 ? widget.icon_size : -1;
+                        if (iconCopy.icon_size !== nextSize)
+                            iconCopy.icon_size = nextSize;
+
+                        const nextVisible = this._isEffectivelyVisible(widget, this._sourceIndicator);
+                        if (iconCopy.visible !== nextVisible)
+                            iconCopy.visible = nextVisible;
+                    } catch (_e) {
+                    }
+                };
+
+                this._trackChildSignal(widget, 'notify::gicon', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::icon-name', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::icon-size', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::style-class', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::style', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::visible', onLeafChanged);
+
+                this._cloneSyncCallbacks.push(syncIcon);
+                syncIcon();
+                this._box.add_child(iconCopy);
+            } else if (widget instanceof St.Label) {
+                const labelCopy = new St.Label({
+                    y_align: Clutter.ActorAlign.CENTER,
+                    reactive: false,
+                });
+                if (labelCopy.clutter_text)
+                    labelCopy.clutter_text.y_align = Clutter.ActorAlign.CENTER;
+
+                const syncLabel = () => {
+                    if (this._destroyed || !widget || !labelCopy)
+                        return;
+
+                    try {
+                        const nextStyleClass = widget.get_style_class_name?.() || '';
+                        if (labelCopy.get_style_class_name?.() !== nextStyleClass)
+                            labelCopy.set_style_class_name(nextStyleClass);
+
+                        const nextInlineStyle = widget.get_style?.() ?? null;
+                        if (labelCopy.get_style?.() !== nextInlineStyle)
+                            labelCopy.set_style(nextInlineStyle);
+
+                        const nextText = widget.text ?? '';
+                        if (labelCopy.text !== nextText)
+                            labelCopy.text = nextText;
+
+                        const nextEllipsize = widget.clutter_text?.ellipsize ?? Pango.EllipsizeMode.NONE;
+                        if (labelCopy.clutter_text && labelCopy.clutter_text.ellipsize !== nextEllipsize)
+                            labelCopy.clutter_text.ellipsize = nextEllipsize;
+
+                        const nextVisible = this._isEffectivelyVisible(widget, this._sourceIndicator);
+                        if (labelCopy.visible !== nextVisible)
+                            labelCopy.visible = nextVisible;
+                    } catch (_e) {
+                    }
+                };
+
+                this._trackChildSignal(widget, 'notify::text', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::style-class', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::style', onLeafChanged);
+                this._trackChildSignal(widget, 'notify::visible', onLeafChanged);
+
+                this._cloneSyncCallbacks.push(syncLabel);
+                syncLabel();
+                this._box.add_child(labelCopy);
+            }
+        }
+    }
+
+    _buildFallbackClones() {
+        this._box.set_style_class_name('');
+        this._box.clip_to_allocation = true;
+
         const children = this._sourceIndicator.get_children?.() ?? [];
         const onChildChanged = () => this._scheduleCloneSync();
 
@@ -177,7 +398,9 @@ class MirroredIndicatorButton extends PanelMenu.Button {
                 try {
                     const alloc = child.get_allocation_box?.();
                     const w = alloc ? Math.ceil(alloc.get_width()) : 0;
-                    const h = alloc ? Math.ceil(alloc.get_height()) : 0;
+                    const rawH = alloc ? Math.ceil(alloc.get_height()) : 0;
+                    const maxH = Math.round(Main.panel?.height || 32);
+                    const h = maxH > 0 ? Math.min(rawH, maxH) : rawH;
                     const nextVisible = Boolean(child.visible && w > 0 && h > 0);
 
                     if (nextVisible && (w !== lastW || h !== lastH)) {
@@ -198,17 +421,8 @@ class MirroredIndicatorButton extends PanelMenu.Button {
                 }
             };
 
-            try {
-                this._childTrackers.push({
-                    actor: child,
-                    signalId: child.connect('notify::allocation', onChildChanged),
-                });
-                this._childTrackers.push({
-                    actor: child,
-                    signalId: child.connect('notify::visible', onChildChanged),
-                });
-            } catch (_e) {
-            }
+            this._trackChildSignal(child, 'notify::allocation', onChildChanged);
+            this._trackChildSignal(child, 'notify::visible', onChildChanged);
 
             this._cloneSyncCallbacks.push(syncCloneGeometry);
             syncCloneGeometry();
