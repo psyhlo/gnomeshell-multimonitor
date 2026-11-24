@@ -28,6 +28,10 @@ class MirroredIndicatorButton extends PanelMenu.Button {
         this._rebuildIdleId = 0;
         this._activeMenu = null;
         this._menuOpenChangedId = 0;
+        this._menuClosedId = 0;
+        this._menuPointerVisibleId = 0;
+        this._menuPointerActor = null;
+        this._expectingMirrorOpen = false;
 
         this.reactive = true;
         this.can_focus = true;
@@ -462,33 +466,96 @@ class MirroredIndicatorButton extends PanelMenu.Button {
         return menu;
     }
 
-    _restoreMenuAnchor(menu) {
-        if (!menu)
-            return;
+    _disconnectMenuListeners(menu) {
+        if (this._menuClosedId && menu) {
+            try {
+                menu.disconnect(this._menuClosedId);
+            } catch (_e) {
+            }
+        }
+        this._menuClosedId = 0;
 
-        if (this._menuOpenChangedId) {
+        if (this._menuPointerVisibleId && this._menuPointerActor) {
+            try {
+                this._menuPointerActor.disconnect(this._menuPointerVisibleId);
+            } catch (_e) {
+            }
+        }
+        this._menuPointerVisibleId = 0;
+        this._menuPointerActor = null;
+
+        if (this._menuOpenChangedId && menu) {
             try {
                 menu.disconnect(this._menuOpenChangedId);
             } catch (_e) {
             }
-            this._menuOpenChangedId = 0;
         }
+        this._menuOpenChangedId = 0;
+    }
+
+    _restoreMenuAnchor(menu, { reposition = true } = {}) {
+        if (!menu)
+            return;
+
+        this._disconnectMenuListeners(menu);
 
         const original = menu._mmsOriginalSourceActor;
         if (original !== undefined) {
             try {
                 menu.sourceActor = original;
-                menu._boxPointer?.setPosition?.(original, menu._arrowAlignment ?? 0.5);
+                if (reposition && !menu._boxPointer?.visible)
+                    menu._boxPointer?.setPosition?.(original, menu._arrowAlignment ?? 0.5);
             } catch (_e) {
             }
             delete menu._mmsOriginalSourceActor;
         }
+
+        if (menu._mmsActiveMirror === this)
+            delete menu._mmsActiveMirror;
 
         if (this._activeMenu === menu)
             this._activeMenu = null;
 
         if (!this._destroyed)
             this.remove_style_pseudo_class('active');
+    }
+
+    _scheduleRestoreAnchorAfterClose(menu) {
+        if (!this._destroyed)
+            this.remove_style_pseudo_class('active');
+
+        const pointer = menu._boxPointer ?? null;
+        if (!pointer || !pointer.visible) {
+            this._restoreMenuAnchor(menu);
+            return;
+        }
+
+        if (this._menuClosedId) {
+            try {
+                menu.disconnect(this._menuClosedId);
+            } catch (_e) {
+            }
+            this._menuClosedId = 0;
+        }
+        if (this._menuPointerVisibleId && this._menuPointerActor) {
+            try {
+                this._menuPointerActor.disconnect(this._menuPointerVisibleId);
+            } catch (_e) {
+            }
+            this._menuPointerVisibleId = 0;
+            this._menuPointerActor = null;
+        }
+
+        this._menuClosedId = menu.connect('menu-closed', () => {
+            if (!menu.isOpen)
+                this._restoreMenuAnchor(menu);
+        });
+
+        this._menuPointerActor = pointer;
+        this._menuPointerVisibleId = pointer.connect('notify::visible', () => {
+            if (!menu.isOpen && !pointer.visible)
+                this._restoreMenuAnchor(menu);
+        });
     }
 
     _openReanchoredMenu(menu) {
@@ -504,34 +571,38 @@ class MirroredIndicatorButton extends PanelMenu.Button {
             }
         }
 
+        if (menu._mmsActiveMirror && menu._mmsActiveMirror !== this)
+            menu._mmsActiveMirror._restoreMenuAnchor(menu, { reposition: false });
+
+        this._disconnectMenuListeners(menu);
+
         if (menu._mmsOriginalSourceActor === undefined)
             menu._mmsOriginalSourceActor = menu.sourceActor;
 
         this._activeMenu = menu;
+        menu._mmsActiveMirror = this;
         menu.sourceActor = this;
         try {
             menu._boxPointer?.setPosition?.(this, menu._arrowAlignment ?? 0.5);
         } catch (_e) {
         }
 
-        if (this._menuOpenChangedId) {
-            try {
-                menu.disconnect(this._menuOpenChangedId);
-            } catch (_e) {
-            }
-            this._menuOpenChangedId = 0;
-        }
-
         this._menuOpenChangedId = menu.connect('open-state-changed', (_m, isOpen) => {
             if (isOpen) {
-                if (!this._destroyed)
-                    this.add_style_pseudo_class('active');
-                this._sourceIndicator?.remove_style_pseudo_class?.('active');
+                if (this._expectingMirrorOpen) {
+                    if (!this._destroyed)
+                        this.add_style_pseudo_class('active');
+                    this._sourceIndicator?.remove_style_pseudo_class?.('active');
+                } else {
+                    // Primary button opened the menu while secondary close animation was finishing.
+                    this._restoreMenuAnchor(menu, { reposition: false });
+                }
             } else {
-                this._restoreMenuAnchor(menu);
+                this._scheduleRestoreAnchorAfterClose(menu);
             }
         });
 
+        this._expectingMirrorOpen = true;
         try {
             if (typeof menu.open === 'function')
                 menu.open();
@@ -539,6 +610,8 @@ class MirroredIndicatorButton extends PanelMenu.Button {
                 menu.toggle();
         } catch (_e) {
             this._restoreMenuAnchor(menu);
+        } finally {
+            this._expectingMirrorOpen = false;
         }
     }
 
@@ -620,13 +693,13 @@ class MirroredIndicatorButton extends PanelMenu.Button {
         this._destroyed = true;
 
         const menu = this._activeMenu;
-        if (menu && menu.sourceActor === this) {
+        if (menu) {
             try {
                 if (menu.isOpen)
                     menu.close({ animate: false });
             } catch (_e) {
             }
-            this._restoreMenuAnchor(menu);
+            this._restoreMenuAnchor(menu, { reposition: !menu._boxPointer?.visible });
         }
 
         if (this._rebuildIdleId) {
