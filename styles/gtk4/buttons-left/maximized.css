@@ -1,13 +1,83 @@
-.maximized headerbar windowhandle {
-  margin-left: -6px;
+window.csd.maximized {
+  border-radius: 0;
 }
 
-.maximized headerbar windowcontrols.start {
-  margin: 0 0 0 -200px;
+window.csd.maximized {
+  box-shadow: none;
+  outline: none;
+}
+
+window.maximized headerbar windowcontrols.start:not(.empty):dir(ltr),
+window.maximized headerbar windowcontrols.start:not(.empty):dir(rtl),
+window.maximized headerbar windowcontrols.start {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border-spacing: 0;
   opacity: 0;
 }
 
-.maximized .titlebar.default-decoration {
-  margin: -200px 0 0;
+window.maximized headerbar windowcontrols.start > button:not(.suggested-action):not(.destructive-action),
+window.maximized headerbar windowcontrols.start > button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+}
+
+window.maximized headerbar windowcontrols.start > button:not(.suggested-action):not(.destructive-action) > image,
+window.maximized headerbar windowcontrols.start > button > image {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0 -1px -1px 0;
+  -gtk-icon-size: 1px;
+  opacity: 0;
+}
+
+window.maximized headerbar.default-decoration,
+window.maximized .titlebar.default-decoration {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  opacity: 0;
+}
+
+window.maximized .titlebar.default-decoration > windowhandle,
+window.maximized .titlebar.default-decoration > windowhandle > box,
+window.maximized .titlebar.default-decoration > windowhandle > box > box,
+window.maximized .titlebar.default-decoration windowcontrols,
+window.maximized .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.maximized .titlebar.default-decoration windowcontrols > button {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+}
+
+window.maximized .titlebar.default-decoration label {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 0;
+  opacity: 0;
+}
+
+window.maximized .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.maximized .titlebar.default-decoration windowcontrols > button > image {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0 -1px -1px 0;
+  -gtk-icon-size: 1px;
   opacity: 0;
 }

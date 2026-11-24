@@ -1,20 +1,94 @@
-.maximized headerbar:not(.selection-mode),
-.maximized .titlebar:not(.selection-mode),
-.tiled headerbar:not(.selection-mode),
-.tiled .titlebar:not(.selection-mode) {
+window.csd.maximized,
+window.csd.tiled,
+window.csd.tiled-top,
+window.csd.tiled-right,
+window.csd.tiled-bottom,
+window.csd.tiled-left {
+  border-radius: 0;
+}
+
+window.maximized headerbar:not(.selection-mode),
+window.maximized .titlebar:not(.selection-mode),
+window.maximized > headerbar > headerbar:not(.selection-mode),
+window.maximized > .titlebar > .titlebar:not(.selection-mode),
+window.maximized > .titlebar > stack > headerbar:not(.selection-mode),
+window.tiled headerbar:not(.selection-mode),
+window.tiled .titlebar:not(.selection-mode),
+window.tiled > headerbar > headerbar:not(.selection-mode),
+window.tiled > .titlebar > .titlebar:not(.selection-mode),
+window.tiled > .titlebar > stack > headerbar:not(.selection-mode),
+window.tiled-top headerbar:not(.selection-mode),
+window.tiled-top .titlebar:not(.selection-mode),
+window.tiled-top > headerbar > headerbar:not(.selection-mode),
+window.tiled-top > .titlebar > .titlebar:not(.selection-mode),
+window.tiled-top > .titlebar > stack > headerbar:not(.selection-mode),
+window.tiled-right headerbar:not(.selection-mode),
+window.tiled-right .titlebar:not(.selection-mode),
+window.tiled-right > headerbar > headerbar:not(.selection-mode),
+window.tiled-right > .titlebar > .titlebar:not(.selection-mode),
+window.tiled-right > .titlebar > stack > headerbar:not(.selection-mode),
+window.tiled-bottom headerbar:not(.selection-mode),
+window.tiled-bottom .titlebar:not(.selection-mode),
+window.tiled-bottom > headerbar > headerbar:not(.selection-mode),
+window.tiled-bottom > .titlebar > .titlebar:not(.selection-mode),
+window.tiled-bottom > .titlebar > stack > headerbar:not(.selection-mode),
+window.tiled-left headerbar:not(.selection-mode),
+window.tiled-left .titlebar:not(.selection-mode),
+window.tiled-left > headerbar > headerbar:not(.selection-mode),
+window.tiled-left > .titlebar > .titlebar:not(.selection-mode),
+window.tiled-left > .titlebar > stack > headerbar:not(.selection-mode) {
   padding-left: 0;
 }
 
-.maximized headerbar > box.left,
-.maximized .titlebar > box.left,
-.tiled headerbar > box.left,
-.tiled .titlebar > box.left {
+window.maximized headerbar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.maximized headerbar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.maximized .titlebar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.maximized .titlebar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled headerbar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled headerbar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled .titlebar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled .titlebar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-top headerbar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-top headerbar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-top .titlebar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-top .titlebar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-right headerbar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-right headerbar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-right .titlebar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-right .titlebar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-bottom headerbar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-bottom headerbar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-bottom .titlebar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-bottom .titlebar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-left headerbar ~ headerbar:not(.selection-mode):not(.windowhandle),
+window.tiled-left headerbar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-left .titlebar ~ .titlebar:not(.selection-mode):not(.windowhandle),
+window.tiled-left .titlebar ~ headerbar:not(.selection-mode):not(.windowhandle) {
+  padding-left: 6px;
+}
+
+window.maximized headerbar > box.left,
+window.maximized .titlebar > box.left,
+window.tiled headerbar > box.left,
+window.tiled .titlebar > box.left,
+window.tiled-top headerbar > box.left,
+window.tiled-top .titlebar > box.left,
+window.tiled-right headerbar > box.left,
+window.tiled-right .titlebar > box.left,
+window.tiled-bottom headerbar > box.left,
+window.tiled-bottom .titlebar > box.left,
+window.tiled-left headerbar > box.left,
+window.tiled-left .titlebar > box.left {
   margin: 0 0 0 -200px;
   opacity: 0;
 }
 
-.maximized .titlebar.default-decoration,
-.tiled .titlebar.default-decoration {
+window.maximized .titlebar.default-decoration,
+window.tiled .titlebar.default-decoration,
+window.tiled-top .titlebar.default-decoration,
+window.tiled-right .titlebar.default-decoration,
+window.tiled-bottom .titlebar.default-decoration,
+window.tiled-left .titlebar.default-decoration {
   margin: -200px 0 0;
   opacity: 0;
 }

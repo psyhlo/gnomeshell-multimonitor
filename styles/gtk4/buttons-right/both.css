@@ -1,16 +1,178 @@
-.maximized headerbar windowhandle,
-.tiled headerbar windowhandle {
-  margin-right: -6px;
+window.csd.maximized,
+window.csd.tiled,
+window.csd.tiled-top,
+window.csd.tiled-right,
+window.csd.tiled-bottom,
+window.csd.tiled-left {
+  border-radius: 0;
 }
 
-.maximized headerbar windowcontrols.end,
-.tiled headerbar windowcontrols.end {
-  margin: 0 -200px 0 0;
+window.csd.maximized {
+  box-shadow: none;
+  outline: none;
+}
+
+window.maximized headerbar windowcontrols.end:not(.empty):dir(ltr),
+window.maximized headerbar windowcontrols.end:not(.empty):dir(rtl),
+window.maximized headerbar windowcontrols.end,
+window.tiled headerbar windowcontrols.end:not(.empty):dir(ltr),
+window.tiled headerbar windowcontrols.end:not(.empty):dir(rtl),
+window.tiled headerbar windowcontrols.end,
+window.tiled-top headerbar windowcontrols.end:not(.empty):dir(ltr),
+window.tiled-top headerbar windowcontrols.end:not(.empty):dir(rtl),
+window.tiled-top headerbar windowcontrols.end,
+window.tiled-right headerbar windowcontrols.end:not(.empty):dir(ltr),
+window.tiled-right headerbar windowcontrols.end:not(.empty):dir(rtl),
+window.tiled-right headerbar windowcontrols.end,
+window.tiled-bottom headerbar windowcontrols.end:not(.empty):dir(ltr),
+window.tiled-bottom headerbar windowcontrols.end:not(.empty):dir(rtl),
+window.tiled-bottom headerbar windowcontrols.end,
+window.tiled-left headerbar windowcontrols.end:not(.empty):dir(ltr),
+window.tiled-left headerbar windowcontrols.end:not(.empty):dir(rtl),
+window.tiled-left headerbar windowcontrols.end {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  border-spacing: 0;
   opacity: 0;
 }
 
-.maximized .titlebar.default-decoration,
-.tiled .titlebar.default-decoration {
-  margin: -200px 0 0;
+window.maximized headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action),
+window.maximized headerbar windowcontrols.end > button,
+window.tiled headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action),
+window.tiled headerbar windowcontrols.end > button,
+window.tiled-top headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action),
+window.tiled-top headerbar windowcontrols.end > button,
+window.tiled-right headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action),
+window.tiled-right headerbar windowcontrols.end > button,
+window.tiled-bottom headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action),
+window.tiled-bottom headerbar windowcontrols.end > button,
+window.tiled-left headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action),
+window.tiled-left headerbar windowcontrols.end > button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+}
+
+window.maximized headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action) > image,
+window.maximized headerbar windowcontrols.end > button > image,
+window.tiled headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled headerbar windowcontrols.end > button > image,
+window.tiled-top headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-top headerbar windowcontrols.end > button > image,
+window.tiled-right headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-right headerbar windowcontrols.end > button > image,
+window.tiled-bottom headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-bottom headerbar windowcontrols.end > button > image,
+window.tiled-left headerbar windowcontrols.end > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-left headerbar windowcontrols.end > button > image {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0 -1px -1px 0;
+  -gtk-icon-size: 1px;
+  opacity: 0;
+}
+
+window.maximized headerbar.default-decoration,
+window.maximized .titlebar.default-decoration,
+window.tiled headerbar.default-decoration,
+window.tiled .titlebar.default-decoration,
+window.tiled-top headerbar.default-decoration,
+window.tiled-top .titlebar.default-decoration,
+window.tiled-right headerbar.default-decoration,
+window.tiled-right .titlebar.default-decoration,
+window.tiled-bottom headerbar.default-decoration,
+window.tiled-bottom .titlebar.default-decoration,
+window.tiled-left headerbar.default-decoration,
+window.tiled-left .titlebar.default-decoration {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  opacity: 0;
+}
+
+window.maximized .titlebar.default-decoration > windowhandle,
+window.maximized .titlebar.default-decoration > windowhandle > box,
+window.maximized .titlebar.default-decoration > windowhandle > box > box,
+window.maximized .titlebar.default-decoration windowcontrols,
+window.maximized .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.maximized .titlebar.default-decoration windowcontrols > button,
+window.tiled .titlebar.default-decoration > windowhandle,
+window.tiled .titlebar.default-decoration > windowhandle > box,
+window.tiled .titlebar.default-decoration > windowhandle > box > box,
+window.tiled .titlebar.default-decoration windowcontrols,
+window.tiled .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled .titlebar.default-decoration windowcontrols > button,
+window.tiled-top .titlebar.default-decoration > windowhandle,
+window.tiled-top .titlebar.default-decoration > windowhandle > box,
+window.tiled-top .titlebar.default-decoration > windowhandle > box > box,
+window.tiled-top .titlebar.default-decoration windowcontrols,
+window.tiled-top .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-top .titlebar.default-decoration windowcontrols > button,
+window.tiled-right .titlebar.default-decoration > windowhandle,
+window.tiled-right .titlebar.default-decoration > windowhandle > box,
+window.tiled-right .titlebar.default-decoration > windowhandle > box > box,
+window.tiled-right .titlebar.default-decoration windowcontrols,
+window.tiled-right .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-right .titlebar.default-decoration windowcontrols > button,
+window.tiled-bottom .titlebar.default-decoration > windowhandle,
+window.tiled-bottom .titlebar.default-decoration > windowhandle > box,
+window.tiled-bottom .titlebar.default-decoration > windowhandle > box > box,
+window.tiled-bottom .titlebar.default-decoration windowcontrols,
+window.tiled-bottom .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-bottom .titlebar.default-decoration windowcontrols > button,
+window.tiled-left .titlebar.default-decoration > windowhandle,
+window.tiled-left .titlebar.default-decoration > windowhandle > box,
+window.tiled-left .titlebar.default-decoration > windowhandle > box > box,
+window.tiled-left .titlebar.default-decoration windowcontrols,
+window.tiled-left .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-left .titlebar.default-decoration windowcontrols > button {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+}
+
+window.maximized .titlebar.default-decoration label,
+window.tiled .titlebar.default-decoration label,
+window.tiled-top .titlebar.default-decoration label,
+window.tiled-right .titlebar.default-decoration label,
+window.tiled-bottom .titlebar.default-decoration label,
+window.tiled-left .titlebar.default-decoration label {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 0;
+  opacity: 0;
+}
+
+window.maximized .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.maximized .titlebar.default-decoration windowcontrols > button > image,
+window.tiled .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled .titlebar.default-decoration windowcontrols > button > image,
+window.tiled-top .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-top .titlebar.default-decoration windowcontrols > button > image,
+window.tiled-right .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-right .titlebar.default-decoration windowcontrols > button > image,
+window.tiled-bottom .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-bottom .titlebar.default-decoration windowcontrols > button > image,
+window.tiled-left .titlebar.default-decoration windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.tiled-left .titlebar.default-decoration windowcontrols > button > image {
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0 -1px -1px 0;
+  -gtk-icon-size: 1px;
   opacity: 0;
 }

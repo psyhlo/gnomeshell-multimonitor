@@ -1,5 +1,17 @@
+window.csd.maximized,
+window.csd.tiled,
+window.csd.tiled-top,
+window.csd.tiled-right,
+window.csd.tiled-bottom,
+window.csd.tiled-left {
+  border-radius: 0;
+}
+
 window > headerbar:not(.selection-mode),
 window > .titlebar:not(.selection-mode),
+window > headerbar > headerbar:not(.selection-mode),
+window > .titlebar > .titlebar:not(.selection-mode),
+window > .titlebar > stack > headerbar:not(.selection-mode),
 window headerbar:last-child:not(.selection-mode),
 window .titlebar:last-child:not(.selection-mode),
 window .windowhandle:not(.selection-mode) {

@@ -171,36 +171,80 @@ function testSelectTargetWindowForMonitor() {
 function testFencedCssUpsertAndRemove() {
     const BEGIN = '/* MULTIMONITOR-SUITE-BEGIN titlebar */';
     const END = '/* MULTIMONITOR-SUITE-END titlebar */';
-    const existing = [
+    const existingWithNewline = [
         '/* UNITE windowDecorations */',
         "@import url('/usr/share/gnome-shell/extensions/unite@hardpixel.eu/styles/gtk4/buttons-right/maximized.css');",
         '/* windowDecorations UNITE */',
         "@import 'colors.css';",
         '.background { color: #eff1f5; }',
+        '',
     ].join('\n');
 
     const withBlock = upsertFencedCssBlock(
-        existing,
+        existingWithNewline,
         BEGIN,
         END,
-        "@import url('/ext/styles/gtk4/buttons-right/maximized.css');"
+        'window.maximized .titlebar.default-decoration { min-height: 0; }'
     );
-    assert(withBlock.startsWith(BEGIN), 'inserts import block at top of gtk.css');
+    assert(withBlock.endsWith(`${END}\n`), 'appends fenced block at bottom by default');
+    assert(withBlock.indexOf(BEGIN) > withBlock.indexOf('.background'), 'places rules after user theme CSS');
     assert(withBlock.includes('/* UNITE windowDecorations */'), 'preserves Unite CSS untouched');
-    assert(withBlock.includes(".background { color: #eff1f5; }"), 'preserves user theme CSS untouched');
+    assert(withBlock.includes('.background { color: #eff1f5; }'), 'preserves user theme CSS untouched');
 
-    const updated = upsertFencedCssBlock(
-        withBlock,
+    // Migrating an old top-of-file fenced block moves it to the bottom without duplication
+    const legacyTopBlock = `${BEGIN}\n@import url('/ext/old.css');\n${END}\n` + existingWithNewline;
+    const migrated = upsertFencedCssBlock(
+        legacyTopBlock,
         BEGIN,
         END,
-        "@import url('/ext/styles/gtk4/buttons-right/always.css');"
+        'window.maximized headerbar windowcontrols.end { opacity: 0; }'
     );
-    assertEqual(updated.split(BEGIN).length - 1, 1, 'upsert does not duplicate fenced block');
-    assert(updated.includes('always.css'), 'updated CSS path written');
+    assertEqual(migrated.split(BEGIN).length - 1, 1, 'upsert migrates legacy top block without duplication');
+    assert(!migrated.startsWith(BEGIN), 'migrated block is no longer at top');
+    assert(migrated.endsWith(`${END}\n`), 'migrated block sits at bottom');
 
-    const removed = removeFencedCssBlock(updated, BEGIN, END);
-    assertEqual(removed, existing, 'removing fenced block restores original CSS byte-for-byte');
-    assertEqual(removeFencedCssBlock(existing, BEGIN, END), existing, 'remove when absent is a no-op');
+    const removedWithNewline = removeFencedCssBlock(migrated, BEGIN, END);
+    assertEqual(
+        removedWithNewline,
+        existingWithNewline,
+        'removing fenced block restores trailing-newline CSS byte-for-byte'
+    );
+
+    // Existing CSS without a trailing newline (e.g. ending with `@import 'colors.css';`)
+    const existingNoNewline = "window.csd { border-radius: 12px; }\n@import 'colors.css';";
+    const appendedNoNewline = upsertFencedCssBlock(
+        existingNoNewline,
+        BEGIN,
+        END,
+        'window.csd.maximized { border-radius: 0; }'
+    );
+    assert(appendedNoNewline.startsWith(existingNoNewline + BEGIN), 'inserts cleanly after non-newline EOF');
+    assertEqual(
+        removeFencedCssBlock(appendedNoNewline, BEGIN, END),
+        existingNoNewline,
+        'removing fenced block restores no-trailing-newline CSS byte-for-byte'
+    );
+
+    // Explicit position: 'start' keeps @charset-aware top placement
+    const withCharset = "@charset \"UTF-8\";\n.background { color: #fff; }\n";
+    const topInserted = upsertFencedCssBlock(
+        withCharset,
+        BEGIN,
+        END,
+        "@import url('/ext/always.css');",
+        { position: 'start' }
+    );
+    assert(
+        topInserted.startsWith(`@charset "UTF-8";\n${BEGIN}`),
+        'position start inserts immediately after @charset'
+    );
+    assertEqual(
+        removeFencedCssBlock(topInserted, BEGIN, END),
+        withCharset,
+        'removing start-positioned block restores CSS byte-for-byte'
+    );
+
+    assertEqual(removeFencedCssBlock(existingWithNewline, BEGIN, END), existingWithNewline, 'remove when absent is a no-op');
 }
 
 function testTitleFormattingDesktopAndActivities() {

@@ -412,19 +412,23 @@ export class TitlebarManager {
         let lastMaxH = Boolean(metaWindow.maximized_horizontally);
         let lastMaxV = Boolean(metaWindow.maximized_vertically);
 
-        const signalIds = [
-            metaWindow.connect('size-changed', () => {
-                const maxH = Boolean(metaWindow.maximized_horizontally);
-                const maxV = Boolean(metaWindow.maximized_vertically);
-                if (maxH === lastMaxH && maxV === lastMaxV)
-                    return;
+        const onMaximizeStateChanged = () => {
+            const maxH = Boolean(metaWindow.maximized_horizontally);
+            const maxV = Boolean(metaWindow.maximized_vertically);
+            if (maxH === lastMaxH && maxV === lastMaxV)
+                return;
 
-                lastMaxH = maxH;
-                lastMaxV = maxV;
-                if (this._active)
-                    this._decorationManager.syncWindowDecoration(metaWindow, this._hideTitlebarsMode);
-                this._scheduleRefresh();
-            }),
+            lastMaxH = maxH;
+            lastMaxV = maxV;
+            if (this._active)
+                this._decorationManager.syncWindowDecoration(metaWindow, this._hideTitlebarsMode);
+            this._scheduleRefresh();
+        };
+
+        const signalIds = [
+            metaWindow.connect('size-changed', onMaximizeStateChanged),
+            metaWindow.connect('notify::maximized-horizontally', onMaximizeStateChanged),
+            metaWindow.connect('notify::maximized-vertically', onMaximizeStateChanged),
             metaWindow.connect('notify::minimized', () => this._scheduleRefresh()),
             metaWindow.connect('unmanaged', () => {
                 this._decorationManager.forgetWindow(metaWindow);

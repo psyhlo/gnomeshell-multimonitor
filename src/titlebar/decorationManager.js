@@ -189,8 +189,13 @@ export class DecorationManager {
                 if (!GLib.file_test(cssFile, GLib.FileTest.EXISTS))
                     continue;
 
-                const body = `@import url('${cssFile}');`;
-                const next = upsertFencedCssBlock(existing, CSS_BEGIN, CSS_END, body);
+                const cssText = await readFileTextAsync(Gio.File.new_for_path(cssFile), cancellable);
+                if (this._destroyed || cancellable.is_cancelled())
+                    return;
+
+                const next = upsertFencedCssBlock(existing, CSS_BEGIN, CSS_END, cssText, {
+                    position: 'end',
+                });
                 if (next !== existing)
                     await writeFileTextAsync(file, next, cancellable);
             }
@@ -223,7 +228,7 @@ export class DecorationManager {
         if (!VALID_WINDOW_TYPES.has(metaWindow.get_window_type?.()))
             return;
 
-        if (isWindowClientDecorated(metaWindow) || !metaWindow.decorated)
+        if (isWindowClientDecorated(metaWindow))
             return;
 
         const xid = extractWindowXid(metaWindow);
@@ -231,6 +236,9 @@ export class DecorationManager {
             return;
 
         const winId = metaWindow.get_id?.() ?? xid;
+        if (!metaWindow.decorated && !this._hiddenXids.has(winId))
+            return;
+
         const shouldHide = matchesWindowMode({
             maximizedHorizontally: metaWindow.maximized_horizontally,
             maximizedVertically: metaWindow.maximized_vertically,

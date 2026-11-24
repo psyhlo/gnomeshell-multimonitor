@@ -214,29 +214,49 @@ export function removeFencedCssBlock(content, beginMarker, endMarker) {
 }
 
 /**
- * Inserts or updates a fenced CSS block near the top of a GTK stylesheet so `@import`
- * declarations stay valid without modifying user themes or third-party extension blocks.
+ * Inserts or updates a fenced CSS block in a GTK stylesheet without modifying user themes
+ * or third-party extension blocks. Defaults to appending at the bottom so rules win CSS
+ * cascade order over user theme styles, while also supporting top insertion after `@charset`.
  *
  * @param {string} content
  * @param {string} beginMarker
  * @param {string} endMarker
  * @param {string} blockBody
+ * @param {{position?: 'end'|'start'}} [options]
  * @returns {string}
  */
-export function upsertFencedCssBlock(content, beginMarker, endMarker, blockBody) {
+export function upsertFencedCssBlock(
+    content,
+    beginMarker,
+    endMarker,
+    blockBody,
+    { position = 'end' } = {}
+) {
     const cleaned = removeFencedCssBlock(content, beginMarker, endMarker);
     const trimmedBody = String(blockBody || '').trim();
     if (!trimmedBody)
         return cleaned;
 
-    const fencedBlock = `${beginMarker}\n${trimmedBody}\n${endMarker}\n`;
-    const charsetMatch = cleaned.match(/^(\s*@charset\s+[^;]+;\s*\r?\n)/i);
+    const fencedBlock = `${beginMarker}\n${trimmedBody}\n${endMarker}`;
 
-    if (charsetMatch) {
-        const prefix = charsetMatch[1];
-        const rest = cleaned.slice(prefix.length);
-        return `${prefix}${fencedBlock}${rest}`;
+    if (position === 'start') {
+        const startBlock = `${fencedBlock}\n`;
+        const charsetMatch = cleaned.match(/^(\s*@charset\s+[^;]+;\s*\r?\n)/i);
+
+        if (charsetMatch) {
+            const prefix = charsetMatch[1];
+            const rest = cleaned.slice(prefix.length);
+            return `${prefix}${startBlock}${rest}`;
+        }
+
+        return `${startBlock}${cleaned}`;
     }
 
-    return `${fencedBlock}${cleaned}`;
+    if (!cleaned)
+        return `${fencedBlock}\n`;
+
+    if (cleaned.endsWith('\n'))
+        return `${cleaned}${fencedBlock}\n`;
+
+    return `${cleaned}${fencedBlock}`;
 }
