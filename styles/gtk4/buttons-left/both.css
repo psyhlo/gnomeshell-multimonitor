@@ -178,27 +178,32 @@ window.tiled-left .titlebar.default-decoration windowcontrols > button > image {
 }
 
 window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar {
-  margin-top: -6px;
-  margin-bottom: -6px;
+  margin-top: -10px;
+  margin-bottom: -10px;
 }
 
 window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar > windowhandle > box {
-  margin-top: -4px;
-  margin-bottom: -4px;
+  margin-top: -9px;
+  margin-bottom: -9px;
+}
+
+window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols {
+  border-spacing: 2px;
 }
 
 window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
 window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button {
   padding: 0;
-  margin: 0 2px;
+  margin: 0 -2px;
   border: 0;
+  transform: scale(0.625);
 }
 
 window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
 window.shelly-root:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button > image {
-  -gtk-icon-size: 16px;
-  min-width: 16px;
-  min-height: 16px;
+  -gtk-icon-size: 28px;
+  min-width: 28px;
+  min-height: 28px;
   padding: 0;
   margin: 0;
 }
@@ -218,6 +223,7 @@ window.tiled-left.shelly-root headerbar windowcontrols > button {
   padding: 0;
   margin: 0;
   border: 0;
+  transform: none;
   opacity: 0;
 }
 
