@@ -152,3 +152,17 @@ window.tiled-left .titlebar.default-decoration windowcontrols > button > image {
   -gtk-icon-size: 1px;
   opacity: 0;
 }
+
+window.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.shelly-root headerbar windowcontrols > button {
+  padding: 0;
+}
+
+window.tiled.shelly-root headerbar,
+window.tiled-top.shelly-root headerbar,
+window.tiled-right.shelly-root headerbar,
+window.tiled-bottom.shelly-root headerbar,
+window.tiled-left.shelly-root headerbar {
+  margin-top: -51px;
+  opacity: 0;
+}
