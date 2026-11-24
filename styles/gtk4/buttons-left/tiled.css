@@ -153,9 +153,46 @@ window.tiled-left .titlebar.default-decoration windowcontrols > button > image {
   opacity: 0;
 }
 
-window.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
-window.shelly-root headerbar windowcontrols > button {
+window.shelly-root:not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar {
+  margin-top: -6px;
+  margin-bottom: -6px;
+}
+
+window.shelly-root:not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar > windowhandle > box {
+  margin-top: -4px;
+  margin-bottom: -4px;
+}
+
+window.shelly-root:not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.shelly-root:not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button {
   padding: 0;
+  margin: 0 2px;
+  border: 0;
+}
+
+window.shelly-root:not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.shelly-root:not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols > button > image {
+  -gtk-icon-size: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+}
+
+window.tiled.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled.shelly-root headerbar windowcontrols > button,
+window.tiled-top.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-top.shelly-root headerbar windowcontrols > button,
+window.tiled-right.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-right.shelly-root headerbar windowcontrols > button,
+window.tiled-bottom.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-bottom.shelly-root headerbar windowcontrols > button,
+window.tiled-left.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.tiled-left.shelly-root headerbar windowcontrols > button {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
 }
 
 window.tiled.shelly-root headerbar,
@@ -164,5 +201,6 @@ window.tiled-right.shelly-root headerbar,
 window.tiled-bottom.shelly-root headerbar,
 window.tiled-left.shelly-root headerbar {
   margin-top: -51px;
+  margin-bottom: 0;
   opacity: 0;
 }

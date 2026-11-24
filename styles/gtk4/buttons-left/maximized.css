@@ -82,12 +82,42 @@ window.maximized .titlebar.default-decoration windowcontrols > button > image {
   opacity: 0;
 }
 
-window.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
-window.shelly-root headerbar windowcontrols > button {
+window.shelly-root:not(.maximized) headerbar {
+  margin-top: -6px;
+  margin-bottom: -6px;
+}
+
+window.shelly-root:not(.maximized) headerbar > windowhandle > box {
+  margin-top: -4px;
+  margin-bottom: -4px;
+}
+
+window.shelly-root:not(.maximized) headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.shelly-root:not(.maximized) headerbar windowcontrols > button {
   padding: 0;
+  margin: 0 2px;
+  border: 0;
+}
+
+window.shelly-root:not(.maximized) headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action) > image,
+window.shelly-root:not(.maximized) headerbar windowcontrols > button > image {
+  -gtk-icon-size: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+}
+
+window.maximized.shelly-root headerbar windowcontrols > button:not(.suggested-action):not(.destructive-action),
+window.maximized.shelly-root headerbar windowcontrols > button {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
 }
 
 window.maximized.shelly-root headerbar {
   margin-top: -51px;
+  margin-bottom: 0;
   opacity: 0;
 }

@@ -395,6 +395,25 @@ export class PlacementManager {
         this._schedulePublishOpenWindows();
     }
 
+    _hasOtherOpenWindowForAppKey(appKey, excludeWindow) {
+        if (!appKey)
+            return false;
+
+        for (const actor of global.get_window_actors()) {
+            const win = actor?.meta_window ?? null;
+            if (!win || win === excludeWindow)
+                continue;
+            if (!this._isManageableWindow(win, { checkTransient: true }))
+                continue;
+
+            const otherKey = getStableAppKey(this._extractWindowInfo(win));
+            if (otherKey === appKey)
+                return true;
+        }
+
+        return false;
+    }
+
     _evaluateInitialPlacement(tracker) {
         if (!this._enabled || !tracker || tracker.unmanaged || !tracker.ready)
             return;
@@ -416,6 +435,12 @@ export class PlacementManager {
 
         const monitors = this._panelManager.getMonitorDescriptors();
         const appKey = getStableAppKey(info);
+        if (!matchedRule && targetPolicy === 'remember' && appKey &&
+            this._hasOtherOpenWindowForAppKey(appKey, metaWindow)) {
+            tracker.evaluated = true;
+            return;
+        }
+
         const rememberedConnector = appKey ? (this._rememberedMonitors[appKey] ?? null) : null;
 
         const targetMonitorIndex = resolveTargetMonitorIndex({
