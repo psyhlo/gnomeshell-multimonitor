@@ -41,7 +41,7 @@
     </key>
 
     <key name="reduce-panel-spacing" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Compact panel spacing</summary>
       <description>Reduce horizontal padding and indicator spacing in primary and secondary top bars.</description>
     </key>

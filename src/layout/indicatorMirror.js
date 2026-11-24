@@ -274,6 +274,7 @@ class MirroredIndicatorButton extends PanelMenu.Button {
                 const iconCopy = new St.Icon({
                     y_align: Clutter.ActorAlign.CENTER,
                     reactive: false,
+                    visible: false,
                 });
 
                 const syncIcon = () => {
@@ -319,12 +320,13 @@ class MirroredIndicatorButton extends PanelMenu.Button {
                 this._trackChildSignal(widget, 'notify::visible', onLeafChanged);
 
                 this._cloneSyncCallbacks.push(syncIcon);
-                syncIcon();
                 this._box.add_child(iconCopy);
+                syncIcon();
             } else if (widget instanceof St.Label) {
                 const labelCopy = new St.Label({
                     y_align: Clutter.ActorAlign.CENTER,
                     reactive: false,
+                    visible: false,
                 });
                 if (labelCopy.clutter_text)
                     labelCopy.clutter_text.y_align = Clutter.ActorAlign.CENTER;
@@ -363,10 +365,12 @@ class MirroredIndicatorButton extends PanelMenu.Button {
                 this._trackChildSignal(widget, 'notify::visible', onLeafChanged);
 
                 this._cloneSyncCallbacks.push(syncLabel);
-                syncLabel();
                 this._box.add_child(labelCopy);
+                syncLabel();
             }
         }
+
+        this._scheduleCloneSync();
     }
 
     _buildFallbackClones() {

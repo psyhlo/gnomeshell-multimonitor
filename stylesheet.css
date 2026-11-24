@@ -15,17 +15,20 @@
 #panel.mms-compact-panel .panel-button {
     -natural-hpadding: 6px;
     -minimum-hpadding: 4px;
-    padding-left: 6px;
-    padding-right: 6px;
 }
 
-#panel.mms-compact-panel .panel-button > .system-status-icon {
-    padding-left: 0px;
-    padding-right: 0px;
+#panel.mms-compact-panel .panel-button .system-status-icon {
+    padding: 0 2px;
+    margin: 0 2px;
 }
 
 #panel.mms-compact-panel .panel-button .panel-status-indicators-box {
     spacing: 4px;
+}
+
+#panel.mms-compact-panel .panel-button .panel-status-indicators-box > .system-status-icon {
+    padding: 0;
+    margin: 0 2px;
 }
 
 #panel.mms-compact-panel .panel-button .panel-status-menu-box {
@@ -35,8 +38,11 @@
 #panel.mms-compact-panel .panel-button.clock-display {
     -natural-hpadding: 4px;
     -minimum-hpadding: 2px;
-    padding-left: 4px;
-    padding-right: 4px;
+}
+
+#panel.mms-compact-panel .panel-button.clock-display .clock {
+    padding-left: 8px;
+    padding-right: 8px;
 }
 
 #panel.mms-compact-panel .panel-button.mms-window-controls {
