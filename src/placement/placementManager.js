@@ -164,6 +164,15 @@ export class PlacementManager {
         }
     }
 
+    _hasActiveGrabOp() {
+        try {
+            const grabOp = global.display.get_grab_op?.();
+            return grabOp !== undefined && grabOp !== Meta.GrabOp.NONE;
+        } catch (_e) {
+            return false;
+        }
+    }
+
     _getCursorMonitorIndex() {
         const [x, y] = global.get_pointer();
         const monitors = Main.layoutManager.monitors ?? [];
@@ -261,11 +270,28 @@ export class PlacementManager {
         this._stopEnforcement(tracker.metaWindow);
         this._clearTrackerSignals(tracker);
 
+        if (tracker.evalIdleId) {
+            GLib.source_remove(tracker.evalIdleId);
+            tracker.evalIdleId = 0;
+        }
+
         for (const tid of tracker.timeoutIds)
             GLib.source_remove(tid);
         tracker.timeoutIds.clear();
 
         this._windowTrackers.delete(winId);
+    }
+
+    _scheduleInitialPlacement(tracker) {
+        if (!this._enabled || !tracker || tracker.unmanaged || !tracker.ready || tracker.evalIdleId)
+            return;
+
+        tracker.evalIdleId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            tracker.evalIdleId = 0;
+            if (this._enabled && !tracker.unmanaged && tracker.ready)
+                this._evaluateInitialPlacement(tracker);
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _trackWindow(metaWindow, { applyPlacement = false } = {}) {
@@ -277,6 +303,8 @@ export class PlacementManager {
             metaWindow,
             actor: null,
             unmanaged: false,
+            ready: false,
+            evalIdleId: 0,
             signalIds: [],
             actorSignalIds: [],
             enforceSignalIds: [],
@@ -304,20 +332,10 @@ export class PlacementManager {
         if (!applyPlacement)
             return tracker;
 
-        let shownSig = 0;
-        shownSig = metaWindow.connect('shown', () => {
-            try {
-                metaWindow.disconnect(shownSig);
-            } catch (_e) {
-            }
-            tracker.signalIds = tracker.signalIds.filter(id => id !== shownSig);
-            this._evaluateInitialPlacement(tracker);
-            this._schedulePublishOpenWindows();
-        });
-        tracker.signalIds.push(shownSig);
+        const attachFirstFrame = actor => {
+            if (!actor || tracker.actor)
+                return;
 
-        const actor = metaWindow.get_compositor_private?.() ?? null;
-        if (actor) {
             tracker.actor = actor;
             let firstFrameSig = 0;
             firstFrameSig = actor.connect('first-frame', () => {
@@ -326,15 +344,41 @@ export class PlacementManager {
                 } catch (_e) {
                 }
                 tracker.actorSignalIds = tracker.actorSignalIds.filter(id => id !== firstFrameSig);
-                this._evaluateInitialPlacement(tracker);
+                tracker.ready = true;
+                this._scheduleInitialPlacement(tracker);
                 this._schedulePublishOpenWindows();
             });
             tracker.actorSignalIds.push(firstFrameSig);
-        }
+        };
 
-        const initialInfo = this._extractWindowInfo(metaWindow);
-        if ((initialInfo.appId || initialInfo.wmClass) && metaWindow.get_monitor?.() >= 0)
-            this._evaluateInitialPlacement(tracker);
+        const initialActor = metaWindow.get_compositor_private?.() ?? null;
+        if (initialActor)
+            attachFirstFrame(initialActor);
+
+        let shownSig = 0;
+        shownSig = metaWindow.connect('shown', () => {
+            try {
+                metaWindow.disconnect(shownSig);
+            } catch (_e) {
+            }
+            tracker.signalIds = tracker.signalIds.filter(id => id !== shownSig);
+
+            if (!tracker.actor) {
+                const lateActor = metaWindow.get_compositor_private?.() ?? null;
+                if (lateActor && !tracker.ready) {
+                    attachFirstFrame(lateActor);
+                } else {
+                    tracker.ready = true;
+                    this._scheduleInitialPlacement(tracker);
+                }
+            } else if (!tracker.ready) {
+                tracker.ready = true;
+                this._scheduleInitialPlacement(tracker);
+            }
+
+            this._schedulePublishOpenWindows();
+        });
+        tracker.signalIds.push(shownSig);
 
         return tracker;
     }
@@ -352,7 +396,7 @@ export class PlacementManager {
     }
 
     _evaluateInitialPlacement(tracker) {
-        if (!this._enabled || tracker.unmanaged)
+        if (!this._enabled || !tracker || tracker.unmanaged || !tracker.ready)
             return;
 
         const metaWindow = tracker.metaWindow;
@@ -360,7 +404,7 @@ export class PlacementManager {
             !this._isManageableWindow(metaWindow, { checkTransient: true }))
             return;
 
-        if (this._userGrabWindow === metaWindow)
+        if (this._userGrabWindow === metaWindow || this._hasActiveGrabOp())
             return;
 
         const info = this._extractWindowInfo(metaWindow);
@@ -385,7 +429,7 @@ export class PlacementManager {
         if (targetMonitorIndex < 0)
             return;
 
-        const enforceMs = matchedRule ? matchedRule.enforceMs : 800;
+        const enforceMs = matchedRule ? matchedRule.enforceMs : 0;
         const alreadySetTarget = tracker.targetMonitorIndex === targetMonitorIndex;
         tracker.targetMonitorIndex = targetMonitorIndex;
 
@@ -407,10 +451,11 @@ export class PlacementManager {
         tracker.enforceUntil = GLib.get_monotonic_time() + enforceMs * 1000;
 
         const checkEnforce = () => {
-            if (!this._enabled || tracker.unmanaged)
+            if (!this._enabled || tracker.unmanaged || !tracker.ready)
                 return;
 
             if (this._userGrabWindow === metaWindow ||
+                this._hasActiveGrabOp() ||
                 GLib.get_monotonic_time() > tracker.enforceUntil ||
                 tracker.attempts >= MAX_ENFORCEMENT_ATTEMPTS) {
                 this._stopEnforcement(metaWindow);
@@ -441,10 +486,10 @@ export class PlacementManager {
         this._schedulePublishOpenWindows();
 
         const tracker = this._windowTrackers.get(this._getWindowId(metaWindow));
-        if (!tracker || tracker.unmanaged || tracker.moveInFlight)
+        if (!tracker || tracker.unmanaged || !tracker.ready || tracker.moveInFlight)
             return;
 
-        if (this._userGrabWindow === metaWindow)
+        if (this._userGrabWindow === metaWindow || this._hasActiveGrabOp())
             return;
 
         if (tracker.targetMonitorIndex >= 0 &&
@@ -479,6 +524,7 @@ export class PlacementManager {
         const wasFullscreen = metaWindow.is_fullscreen?.() ?? false;
         const maxFlags = metaWindow.get_maximize_flags?.() ?? 0;
         const noneFlag = Meta.MaximizeFlags?.NONE ?? 0;
+        const isWayland = metaWindow.get_client_type?.() === Meta.WindowClientType.WAYLAND;
 
         if (resolvedTracker)
             resolvedTracker.moveInFlight = true;
@@ -510,17 +556,21 @@ export class PlacementManager {
             }
 
             if (maxFlags && maxFlags !== noneFlag) {
-                if (typeof metaWindow.set_unmaximize_flags === 'function')
-                    metaWindow.set_unmaximize_flags(maxFlags);
-                else
-                    metaWindow.unmaximize(maxFlags);
+                if (isWayland) {
+                    metaWindow.move_to_monitor(targetMonitorIndex);
+                } else {
+                    if (typeof metaWindow.set_unmaximize_flags === 'function')
+                        metaWindow.set_unmaximize_flags(maxFlags);
+                    else
+                        metaWindow.unmaximize(maxFlags);
 
-                metaWindow.move_to_monitor(targetMonitorIndex);
+                    metaWindow.move_to_monitor(targetMonitorIndex);
 
-                if (typeof metaWindow.set_maximize_flags === 'function')
-                    metaWindow.set_maximize_flags(maxFlags);
-                else
-                    metaWindow.maximize(maxFlags);
+                    if (typeof metaWindow.set_maximize_flags === 'function')
+                        metaWindow.set_maximize_flags(maxFlags);
+                    else
+                        metaWindow.maximize(maxFlags);
+                }
             } else {
                 metaWindow.move_to_monitor(targetMonitorIndex);
 
