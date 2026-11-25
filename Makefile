@@ -13,6 +13,7 @@ test:
 	gjs -m tests/layoutModel.test.js
 	gjs -m tests/placementModel.test.js
 	gjs -m tests/titlebarModel.test.js
+	gjs -m tests/overviewModel.test.js
 
 check: compile-schemas
 	python3 -m json.tool metadata.json > /dev/null

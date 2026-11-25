@@ -34,6 +34,12 @@
       <description>Allow top-left overview hot corners on every monitor when GNOME hot corners are enabled.</description>
     </key>
 
+    <key name="app-grid-on-active-monitor" type="b">
+      <default>true</default>
+      <summary>Open app grid on active monitor</summary>
+      <description>Open the applications overview on the monitor where Show Apps was clicked, while keeping Super key overview on the primary monitor.</description>
+    </key>
+
     <key name="adaptive-panel-allocation" type="b">
       <default>true</default>
       <summary>Adaptive panel space sharing</summary>

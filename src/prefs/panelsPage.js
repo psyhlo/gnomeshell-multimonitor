@@ -5,6 +5,7 @@ import Gtk from 'gi://Gtk';
 
 import {
     KEY_ADAPTIVE_PANEL_ALLOCATION,
+    KEY_APP_GRID_ON_ACTIVE_MONITOR,
     KEY_APPLY_HEIGHT_TO_PRIMARY,
     KEY_DISABLED_MONITOR_CONNECTORS,
     KEY_DISCOVERED_STATE_JSON,
@@ -80,6 +81,13 @@ export function buildPanelsPage(settings) {
     });
     settings.bind(KEY_HOT_CORNERS_ALL, hotCornersRow, 'active', Gio.SettingsBindFlags.DEFAULT);
     behaviorGroup.add(hotCornersRow);
+
+    const appGridMonitorRow = new Adw.SwitchRow({
+        title: 'Open applications grid on clicked monitor',
+        subtitle: 'Show the app grid on the monitor where Show Apps was clicked; Super key stays on primary',
+    });
+    settings.bind(KEY_APP_GRID_ON_ACTIVE_MONITOR, appGridMonitorRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+    behaviorGroup.add(appGridMonitorRow);
 
     page.add(behaviorGroup);
 

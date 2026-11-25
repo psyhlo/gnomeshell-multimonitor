@@ -3,6 +3,7 @@ export const KEY_DISABLED_MONITOR_CONNECTORS = 'disabled-monitor-connectors';
 export const KEY_PANEL_HEIGHT = 'panel-height';
 export const KEY_APPLY_HEIGHT_TO_PRIMARY = 'apply-height-to-primary';
 export const KEY_HOT_CORNERS_ALL = 'enable-hot-corners-all-monitors';
+export const KEY_APP_GRID_ON_ACTIVE_MONITOR = 'app-grid-on-active-monitor';
 export const KEY_ADAPTIVE_PANEL_ALLOCATION = 'adaptive-panel-allocation';
 export const KEY_REDUCE_PANEL_SPACING = 'reduce-panel-spacing';
 export const KEY_NOTIFICATIONS_POSITION = 'notifications-position';

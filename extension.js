@@ -2,6 +2,7 @@ import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { LayoutManager } from './src/layout/layoutManager.js';
+import { OverviewAppGridManager } from './src/panels/overviewAppGridManager.js';
 import { PanelManager } from './src/panels/panelManager.js';
 import { PlacementManager } from './src/placement/placementManager.js';
 import { RuntimeStatePublisher } from './src/shared/runtimeStatePublisher.js';
@@ -13,6 +14,7 @@ export default class MultiMonitorSuiteExtension extends Extension {
         this._settings = null;
         this._statePublisher = null;
         this._panelManager = null;
+        this._overviewAppGridManager = null;
         this._layoutManager = null;
         this._placementManager = null;
         this._titlebarManager = null;
@@ -22,6 +24,7 @@ export default class MultiMonitorSuiteExtension extends Extension {
         this._settings = this.getSettings();
         this._statePublisher = new RuntimeStatePublisher(this._settings);
         this._panelManager = new PanelManager(this._settings);
+        this._overviewAppGridManager = new OverviewAppGridManager(this._settings);
         this._layoutManager = new LayoutManager(this._settings, this._panelManager, this._statePublisher);
         this._placementManager = new PlacementManager(this._settings, this._panelManager, this._statePublisher);
         this._titlebarManager = new TitlebarManager(
@@ -33,6 +36,7 @@ export default class MultiMonitorSuiteExtension extends Extension {
         );
 
         this._panelManager.enable();
+        this._overviewAppGridManager.enable();
         this._placementManager.enable();
         this._layoutManager.enable({ deferInitialReconcile: true });
         this._titlebarManager.enable({ deferLayoutReconcile: true });
@@ -55,6 +59,11 @@ export default class MultiMonitorSuiteExtension extends Extension {
         if (this._layoutManager) {
             this._layoutManager.destroy();
             this._layoutManager = null;
+        }
+
+        if (this._overviewAppGridManager) {
+            this._overviewAppGridManager.destroy();
+            this._overviewAppGridManager = null;
         }
 
         if (this._panelManager) {
