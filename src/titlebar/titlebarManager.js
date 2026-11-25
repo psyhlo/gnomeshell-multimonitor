@@ -27,6 +27,7 @@ import {
     ROLE_WINDOW_TITLE,
 } from '../shared/constants.js';
 import {
+    isOverviewActive,
     parseButtonLayout,
     selectTargetWindowForMonitor,
     shouldHideActivitiesButton,
@@ -224,7 +225,9 @@ export class TitlebarManager {
 
         Main.overview.connectObject(
             'showing', () => this._scheduleRefresh(),
+            'shown', () => this._scheduleRefresh(),
             'hiding', () => this._scheduleRefresh(),
+            'hidden', () => this._scheduleRefresh(),
             this
         );
 
@@ -577,7 +580,7 @@ export class TitlebarManager {
 
         const controlsMode = this._controlsMode;
         const titleMode = this._titleMode;
-        const inOverview = Boolean(Main.overview.visibleTarget || Main.overview.visible);
+        const inOverview = isOverviewActive(Main.overview);
         const needDescriptors =
             controlsMode !== 'never' ||
             titleMode !== 'never' ||

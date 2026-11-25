@@ -1,5 +1,6 @@
 import {
     formatWindowTitleText,
+    isOverviewActive,
     matchesWindowMode,
     parseButtonLayout,
     removeFencedCssBlock,
@@ -302,10 +303,40 @@ function testTitleFormattingDesktopAndActivities() {
     assert(!shouldHideActivitiesButton({ mode: 'auto', inOverview: true, hasMaximizedWindowOnMonitor: true }), 'auto reveals Activities inside overview');
 }
 
+function testIsOverviewActive() {
+    assertEqual(isOverviewActive(null), false, 'null overview is inactive');
+    assertEqual(
+        isOverviewActive({ visibleTarget: false, visible: false }),
+        false,
+        'overview with both false is inactive'
+    );
+    assertEqual(
+        isOverviewActive({ visibleTarget: true, visible: true }),
+        true,
+        'overview with both true is active'
+    );
+    assertEqual(
+        isOverviewActive({ visibleTarget: false, visible: true }),
+        false,
+        'overview closing animation treats visibleTarget=false as inactive'
+    );
+    assertEqual(
+        isOverviewActive({ visible: true }),
+        true,
+        'fallback visible=true without visibleTarget'
+    );
+    assertEqual(
+        isOverviewActive({ visible: false }),
+        false,
+        'fallback visible=false without visibleTarget'
+    );
+}
+
 testParseButtonLayout();
 testMatchesWindowMode();
 testSelectTargetWindowForMonitor();
 testFencedCssUpsertAndRemove();
 testTitleFormattingDesktopAndActivities();
+testIsOverviewActive();
 
 print(`ALL ${passed} TITLEBAR ASSERTIONS PASSED`);

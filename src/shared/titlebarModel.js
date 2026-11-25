@@ -151,6 +151,25 @@ export function shouldHideActivitiesButton({
 }
 
 /**
+ * Determines whether GNOME Shell's overview should be treated as active for
+ * top-bar titlebar widgets. During the hide animation `visible` stays true
+ * while `visibleTarget` is already false, so `visibleTarget` is authoritative
+ * whenever present.
+ *
+ * @param {{ visibleTarget?: boolean, visible?: boolean }|null|undefined} overview
+ * @returns {boolean}
+ */
+export function isOverviewActive(overview) {
+    if (!overview)
+        return false;
+
+    if (typeof overview.visibleTarget === 'boolean')
+        return overview.visibleTarget;
+
+    return Boolean(overview.visible);
+}
+
+/**
  * Selects the active/topmost window belonging strictly to `monitorIndex` that matches `mode`.
  * Expects `stackedWindows` sorted topmost-first.
  *
