@@ -41,7 +41,8 @@ function writeFileTextSync(path, contents) {
         const dir = GLib.path_get_dirname(path);
         GLib.mkdir_with_parents(dir, 0o700);
         GLib.file_set_contents(path, contents);
-    } catch (_e) {
+    } catch (e) {
+        console.debug(`Multi-Monitor Suite: failed writing ${path}: ${e.message}`);
     }
 }
 
@@ -117,7 +118,8 @@ function isWindowClientDecorated(metaWindow) {
 function spawnXprop(args) {
     try {
         Gio.Subprocess.new(['xprop', ...args], Gio.SubprocessFlags.NONE);
-    } catch (_e) {
+    } catch (e) {
+        console.debug(`Multi-Monitor Suite: failed spawning xprop: ${e.message}`);
     }
 }
 
@@ -210,6 +212,10 @@ export class DecorationManager {
         }
     }
 
+    /**
+     * Synchronously removes the managed CSS block on disable() so GTK3/GTK4
+     * user stylesheets are guaranteed to be clean before extension unload.
+     */
     clearGtkStyles() {
         this._appliedGtkSignature = null;
         this._cancelPendingGtkOps();

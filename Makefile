@@ -14,6 +14,8 @@ test:
 	gjs -m tests/placementModel.test.js
 	gjs -m tests/titlebarModel.test.js
 	gjs -m tests/overviewModel.test.js
+	gjs -m tests/panelAllocation.test.js
+	gjs -m tests/indicatorId.test.js
 	gjs -m tests/cssValidation.test.js
 
 check: compile-schemas
