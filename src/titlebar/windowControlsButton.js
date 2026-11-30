@@ -1,11 +1,11 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
-import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import { WINDOW_CONTROLS_STYLES } from '../shared/constants.js';
+import { toggleWindowMaximize } from './windowActions.js';
 
 const ICON_BY_ACTION = {
     minimize: 'window-minimize-symbolic',
@@ -166,17 +166,7 @@ class PerMonitorWindowControlsButton extends PanelMenu.Button {
                 else
                     win.minimize();
             } else if (action === 'maximize') {
-                const both = Meta.MaximizeFlags.BOTH;
-                if (win.maximized_horizontally && win.maximized_vertically) {
-                    if (typeof win.set_unmaximize_flags === 'function')
-                        win.set_unmaximize_flags(both);
-                    else
-                        win.unmaximize(both);
-                } else if (typeof win.set_maximize_flags === 'function') {
-                    win.set_maximize_flags(both);
-                } else {
-                    win.maximize(both);
-                }
+                toggleWindowMaximize(win);
             } else if (action === 'close') {
                 win.delete(global.get_current_time());
             }

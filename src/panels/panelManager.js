@@ -43,7 +43,7 @@ export class PanelManager {
         this._panelsChangedListeners = new Set();
         this._cachedMonitorDescriptors = null;
         this._desktopSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
-        this._origUpdateHotCorners = null;
+        this._hotCornersInjectionManager = null;
         this._primaryHeightBackup = null;
         this._injectionManager = null;
         this._adaptiveAllocation = true;
@@ -242,44 +242,47 @@ export class PanelManager {
             return;
         }
 
-        if (this._origUpdateHotCorners)
+        if (this._hotCornersInjectionManager)
             return;
 
-        this._origUpdateHotCorners = Main.layoutManager._updateHotCorners;
         const desktopSettings = this._desktopSettings;
+        this._hotCornersInjectionManager = new InjectionManager();
+        this._hotCornersInjectionManager.overrideMethod(
+            Main.layoutManager,
+            '_updateHotCorners',
+            () => function updateHotCornersAllMonitors() {
+                this.hotCorners.forEach(corner => corner?.destroy());
+                this.hotCorners = [];
 
-        Main.layoutManager._updateHotCorners = function updateHotCornersAllMonitors() {
-            this.hotCorners.forEach(corner => corner?.destroy());
-            this.hotCorners = [];
+                if (!desktopSettings.get_boolean('enable-hot-corners')) {
+                    this.emit('hot-corners-changed');
+                    return;
+                }
 
-            if (!desktopSettings.get_boolean('enable-hot-corners')) {
+                const size = this.panelBox.height;
+                for (let i = 0; i < this.monitors.length; i++) {
+                    const monitor = this.monitors[i];
+                    const cornerX = this._rtl ? monitor.x + monitor.width : monitor.x;
+                    const cornerY = monitor.y;
+                    const corner = new Layout.HotCorner(this, monitor, cornerX, cornerY);
+                    corner.setBarrierSize(size);
+                    this.hotCorners.push(corner);
+                }
+
                 this.emit('hot-corners-changed');
-                return;
             }
-
-            const size = this.panelBox.height;
-            for (let i = 0; i < this.monitors.length; i++) {
-                const monitor = this.monitors[i];
-                const cornerX = this._rtl ? monitor.x + monitor.width : monitor.x;
-                const cornerY = monitor.y;
-                const corner = new Layout.HotCorner(this, monitor, cornerX, cornerY);
-                corner.setBarrierSize(size);
-                this.hotCorners.push(corner);
-            }
-
-            this.emit('hot-corners-changed');
-        };
+        );
 
         Main.layoutManager._updateHotCorners();
     }
 
     _restoreHotCorners() {
-        if (!this._origUpdateHotCorners)
+        if (!this._hotCornersInjectionManager)
             return;
 
-        Main.layoutManager._updateHotCorners = this._origUpdateHotCorners;
-        this._origUpdateHotCorners = null;
-        Main.layoutManager._updateHotCorners();
+        this._hotCornersInjectionManager.clear();
+        this._hotCornersInjectionManager = null;
+        Main.layoutManager?._updateHotCorners?.();
     }
 
     _syncAdaptiveAllocation() {

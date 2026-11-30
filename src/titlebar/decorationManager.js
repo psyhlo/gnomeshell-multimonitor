@@ -2,8 +2,6 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
-import * as Util from 'resource:///org/gnome/shell/misc/util.js';
-
 import {
     matchesWindowMode,
     removeFencedCssBlock,
@@ -114,6 +112,13 @@ function isWindowClientDecorated(metaWindow) {
         return metaWindow.is_client_decorated();
 
     return metaWindow.get_client_type?.() === Meta.WindowClientType.WAYLAND;
+}
+
+function spawnXprop(args) {
+    try {
+        Gio.Subprocess.new(['xprop', ...args], Gio.SubprocessFlags.NONE);
+    } catch (_e) {
+    }
 }
 
 /**
@@ -248,16 +253,10 @@ export class DecorationManager {
 
         if (shouldHide && currentlyDecorated) {
             this._hiddenXids.set(winId, { metaWindow, xid });
-            try {
-                Util.spawn(['xprop', '-id', xid, '-f', MOTIF_HINTS, '32c', '-set', MOTIF_HINTS, HIDE_FLAGS]);
-            } catch (_e) {
-            }
+            spawnXprop(['-id', xid, '-f', MOTIF_HINTS, '32c', '-set', MOTIF_HINTS, HIDE_FLAGS]);
         } else if (!shouldHide && !currentlyDecorated && this._hiddenXids.has(winId)) {
             this._hiddenXids.delete(winId);
-            try {
-                Util.spawn(['xprop', '-id', xid, '-f', MOTIF_HINTS, '32c', '-set', MOTIF_HINTS, SHOW_FLAGS]);
-            } catch (_e) {
-            }
+            spawnXprop(['-id', xid, '-f', MOTIF_HINTS, '32c', '-set', MOTIF_HINTS, SHOW_FLAGS]);
         }
     }
 
@@ -276,12 +275,8 @@ export class DecorationManager {
             return;
         }
 
-        for (const { xid } of this._hiddenXids.values()) {
-            try {
-                Util.spawn(['xprop', '-id', xid, '-f', MOTIF_HINTS, '32c', '-set', MOTIF_HINTS, SHOW_FLAGS]);
-            } catch (_e) {
-            }
-        }
+        for (const { xid } of this._hiddenXids.values())
+            spawnXprop(['-id', xid, '-f', MOTIF_HINTS, '32c', '-set', MOTIF_HINTS, SHOW_FLAGS]);
         this._hiddenXids.clear();
     }
 

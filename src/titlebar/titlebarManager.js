@@ -33,6 +33,7 @@ import {
     shouldHideActivitiesButton,
 } from '../shared/titlebarModel.js';
 import { DecorationManager } from './decorationManager.js';
+import { toggleWindowMaximize } from './windowActions.js';
 import { PerMonitorWindowControlsButton } from './windowControlsButton.js';
 import { PerMonitorWindowTitleButton } from './windowTitleButton.js';
 
@@ -712,17 +713,7 @@ export class TitlebarManager {
                 state.lastClickTime = 0;
                 if (this._doubleClickAction === 'toggle-maximize') {
                     try {
-                        const both = Meta.MaximizeFlags.BOTH;
-                        if (targetWin.maximized_horizontally && targetWin.maximized_vertically) {
-                            if (typeof targetWin.set_unmaximize_flags === 'function')
-                                targetWin.set_unmaximize_flags(both);
-                            else
-                                targetWin.unmaximize(both);
-                        } else if (typeof targetWin.set_maximize_flags === 'function') {
-                            targetWin.set_maximize_flags(both);
-                        } else {
-                            targetWin.maximize(both);
-                        }
+                        toggleWindowMaximize(targetWin);
                     } catch (_e) {
                     }
                 }

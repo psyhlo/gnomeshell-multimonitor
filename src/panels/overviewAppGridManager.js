@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 
+import { InjectionManager } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as OverviewControls from 'resource:///org/gnome/shell/ui/overviewControls.js';
@@ -49,7 +50,7 @@ export class OverviewAppGridManager {
         };
 
         this._capturedEventId = 0;
-        this._patches = [];
+        this._injectionManager = null;
         this._folderDialogs = new Set();
     }
 
@@ -66,16 +67,14 @@ export class OverviewAppGridManager {
         this._settings.connectObject(
             `changed::${KEY_APP_GRID_ON_ACTIVE_MONITOR}`, () => {
                 this._featureEnabled = this._settings.get_boolean(KEY_APP_GRID_ON_ACTIVE_MONITOR);
+                this._syncInputCapture();
                 if (!this._featureEnabled)
                     this._applyHostMonitor(null, { rebuildViewsIfVisible: true });
             },
             this
         );
 
-        this._capturedEventId = global.stage.connect('captured-event', (_stage, event) => {
-            this._recordStageEvent(event);
-            return Clutter.EVENT_PROPAGATE;
-        });
+        this._syncInputCapture();
 
         global.display.connectObject(
             'overlay-key', () => {
@@ -261,14 +260,27 @@ export class OverviewAppGridManager {
         overviewActor.queue_relayout();
     }
 
-    _patchMethod(target, methodName, wrapperFactory) {
-        if (!target || typeof target[methodName] !== 'function')
-            return;
+    _syncInputCapture() {
+        const shouldCapture = this._enabled && this._featureEnabled;
+        if (shouldCapture && !this._capturedEventId) {
+            this._capturedEventId = global.stage.connect('captured-event', (_stage, event) => {
+                const type = event?.type?.();
+                if (type === Clutter.EventType.MOTION ||
+                    type === Clutter.EventType.SCROLL ||
+                    type === Clutter.EventType.ENTER ||
+                    type === Clutter.EventType.LEAVE)
+                    return Clutter.EVENT_PROPAGATE;
 
-        const hadOwn = Object.prototype.hasOwnProperty.call(target, methodName);
-        const original = target[methodName];
-        target[methodName] = wrapperFactory(original);
-        this._patches.push({ target, methodName, hadOwn, original });
+                this._recordStageEvent(event);
+                return Clutter.EVENT_PROPAGATE;
+            });
+        } else if (!shouldCapture && this._capturedEventId) {
+            try {
+                global.stage?.disconnect(this._capturedEventId);
+            } catch (_e) {
+            }
+            this._capturedEventId = 0;
+        }
     }
 
     _installHooks() {
@@ -279,7 +291,9 @@ export class OverviewAppGridManager {
         const workspacesDisplay = controls._workspacesDisplay;
         const appDisplay = controls._appDisplay;
 
-        this._patchMethod(overview, 'show', original => function (state = OverviewControls.ControlsState.WINDOW_PICKER) {
+        this._injectionManager = new InjectionManager();
+
+        this._injectionManager.overrideMethod(overview, 'show', original => function (state = OverviewControls.ControlsState.WINDOW_PICKER) {
             if (self._enabled && self._featureEnabled) {
                 if (state === OverviewControls.ControlsState.APP_GRID) {
                     const targetMonitor = self._resolveTargetMonitorForAppGrid();
@@ -291,7 +305,7 @@ export class OverviewAppGridManager {
             return original.call(this, state);
         });
 
-        this._patchMethod(controls, '_onShowAppsButtonToggled', original => function (...args) {
+        this._injectionManager.overrideMethod(controls, '_onShowAppsButtonToggled', original => function (...args) {
             if (self._enabled &&
                 self._featureEnabled &&
                 !this._ignoreShowAppsButtonToggle &&
@@ -302,7 +316,7 @@ export class OverviewAppGridManager {
             return original.apply(this, args);
         });
 
-        this._patchMethod(layoutMgr, '_updateWorkAreaBox', original => function () {
+        this._injectionManager.overrideMethod(layoutMgr, '_updateWorkAreaBox', original => function () {
             if (self._enabled && self._hostMonitorIndex !== null) {
                 const monitor = Main.layoutManager.monitors?.[self._hostMonitorIndex] ?? null;
                 if (monitor) {
@@ -317,7 +331,7 @@ export class OverviewAppGridManager {
             return original.call(this);
         });
 
-        this._patchMethod(workspacesDisplay, '_updateWorkspacesViews', original => function () {
+        this._injectionManager.overrideMethod(workspacesDisplay, '_updateWorkspacesViews', original => function () {
             if (!self._enabled || self._hostMonitorIndex === null)
                 return original.call(this);
 
@@ -363,7 +377,7 @@ export class OverviewAppGridManager {
                 Main.layoutManager.overviewGroup.set_child_above_sibling(Main.overview._overview, null);
         });
 
-        this._patchMethod(WorkspacesView.SecondaryMonitorDisplay.prototype, '_updateWorkspacesView', original => function () {
+        this._injectionManager.overrideMethod(WorkspacesView.SecondaryMonitorDisplay.prototype, '_updateWorkspacesView', original => function () {
             if (self._enabled &&
                 self._hostMonitorIndex !== null &&
                 this._monitorIndex === Main.layoutManager.primaryIndex) {
@@ -383,7 +397,7 @@ export class OverviewAppGridManager {
             return original.call(this);
         });
 
-        this._patchMethod(appDisplay, 'addFolderDialog', original => function (dialog, ...args) {
+        this._injectionManager.overrideMethod(appDisplay, 'addFolderDialog', original => function (dialog, ...args) {
             const result = original.call(this, dialog, ...args);
             self._trackFolderDialog(dialog);
             return result;
@@ -400,13 +414,7 @@ export class OverviewAppGridManager {
         Main.overview?.disconnectObject(this);
         Main.layoutManager?.disconnectObject(this);
 
-        if (this._capturedEventId) {
-            try {
-                global.stage?.disconnect(this._capturedEventId);
-            } catch (_e) {
-            }
-            this._capturedEventId = 0;
-        }
+        this._syncInputCapture();
 
         this._applyHostMonitor(null, { rebuildViewsIfVisible: false });
 
@@ -419,15 +427,9 @@ export class OverviewAppGridManager {
         }
         this._folderDialogs.clear();
 
-        while (this._patches.length > 0) {
-            const patch = this._patches.pop();
-            try {
-                if (patch.hadOwn)
-                    patch.target[patch.methodName] = patch.original;
-                else
-                    delete patch.target[patch.methodName];
-            } catch (_e) {
-            }
+        if (this._injectionManager) {
+            this._injectionManager.clear();
+            this._injectionManager = null;
         }
 
         this._settings = null;

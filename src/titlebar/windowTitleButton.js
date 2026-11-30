@@ -1,6 +1,5 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
-import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -13,6 +12,7 @@ import {
     formatWindowTitleText,
     resolveDesktopLabel,
 } from '../shared/titlebarModel.js';
+import { toggleWindowMaximize } from './windowActions.js';
 
 const WINDOW_TRACKER = Shell.WindowTracker.get_default();
 
@@ -376,17 +376,7 @@ class PerMonitorWindowTitleButton extends PanelMenu.Button {
         const maxItem = new PopupMenu.PopupMenuItem(isMaximized ? 'Restore' : 'Maximize');
         maxItem.connect('activate', () => {
             try {
-                const both = Meta.MaximizeFlags.BOTH;
-                if (win.maximized_horizontally && win.maximized_vertically) {
-                    if (typeof win.set_unmaximize_flags === 'function')
-                        win.set_unmaximize_flags(both);
-                    else
-                        win.unmaximize(both);
-                } else if (typeof win.set_maximize_flags === 'function') {
-                    win.set_maximize_flags(both);
-                } else {
-                    win.maximize(both);
-                }
+                toggleWindowMaximize(win);
             } catch (_e) {
             }
         });
