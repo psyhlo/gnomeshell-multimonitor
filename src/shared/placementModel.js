@@ -453,3 +453,43 @@ export function computeCenteredFramePosition(frameRect, workArea) {
         y: Math.max(workArea.y, Math.min(maxY, rawY)),
     };
 }
+
+/**
+ * Returns whether a dialog, transient popup, or small secondary window opened
+ * stuck at the top-left corner of `workArea` and should be recentered.
+ *
+ * @param {object} params
+ * @param {{x: number, y: number, width: number, height: number}} params.frameRect
+ * @param {{x: number, y: number, width: number, height: number}} params.workArea
+ * @param {boolean} [params.isMaximized=false]
+ * @param {boolean} [params.isFullscreen=false]
+ * @param {boolean} [params.isDialogOrTransient=false]
+ * @param {boolean} [params.isSmallSecondaryWindow=false]
+ * @param {number} [params.cornerTolerancePx=8]
+ * @returns {boolean}
+ */
+export function shouldRecenterCornerDialog({
+    frameRect,
+    workArea,
+    isMaximized = false,
+    isFullscreen = false,
+    isDialogOrTransient = false,
+    isSmallSecondaryWindow = false,
+    cornerTolerancePx = 8,
+} = {}) {
+    if (!frameRect || !workArea || isMaximized || isFullscreen)
+        return false;
+
+    if (!isDialogOrTransient && !isSmallSecondaryWindow)
+        return false;
+
+    if (frameRect.width <= 0 || frameRect.height <= 0 || workArea.width <= 0 || workArea.height <= 0)
+        return false;
+
+    if (frameRect.width > workArea.width * 0.75 || frameRect.height > workArea.height * 0.75)
+        return false;
+
+    return Math.abs(frameRect.x - workArea.x) <= cornerTolerancePx &&
+        Math.abs(frameRect.y - workArea.y) <= cornerTolerancePx;
+}
+

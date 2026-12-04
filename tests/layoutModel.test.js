@@ -12,6 +12,7 @@ import {
     moveItemToZone,
     moveItemWithinZone,
     parseLayoutJson,
+    pruneInactiveItems,
     reconcileLayout,
     removeItem,
     serializeLayout,
@@ -648,6 +649,42 @@ function testReconcileNewTrayAndRightZonePlacement() {
         ['appindicator:discord', 'vitalsMenu', 'caffeine', 'quickSettings', 'mmsWindowControls'],
         'new appindicator without tray anchor goes to start of right zone; other right-zone items insert before quickSettings'
     );
+
+    const pruned = pruneInactiveItems(res2.layout, new Set(['appindicator:discord', 'quickSettings', 'mmsWindowControls']));
+    assertEqual(pruned.removedCount, 2, 'pruneInactiveItems reports exact removed count');
+    assertEqual(
+        pruned.layout.zones.right,
+        ['appindicator:discord', 'quickSettings', 'mmsWindowControls'],
+        'pruneInactiveItems preserves active order and removes inactive items'
+    );
+}
+
+function testPruneInactiveItems() {
+    const saved = {
+        version: 1,
+        zones: {
+            left: ['activities', 'uniteAppMenu'],
+            center: ['dateMenu'],
+            right: ['TrayIconsReloaded', 'uniteTrayIndicator', 'quickSettings'],
+        },
+        items: {
+            activities: { zone: 'left', target: 'both' },
+            uniteAppMenu: { zone: 'left', target: 'primary' },
+            dateMenu: { zone: 'center', target: 'both' },
+            TrayIconsReloaded: { zone: 'right', target: 'primary' },
+            uniteTrayIndicator: { zone: 'right', target: 'primary' },
+            quickSettings: { zone: 'right', target: 'both' },
+        },
+    };
+
+    const { layout: pruned, removedCount } = pruneInactiveItems(
+        saved,
+        ['activities', 'dateMenu', 'TrayIconsReloaded', 'quickSettings']
+    );
+    assertEqual(removedCount, 2, 'pruned 2 inactive indicators');
+    assertEqual(pruned.zones.left, ['activities'], 'left zone keeps only active items');
+    assertEqual(pruned.zones.right, ['TrayIconsReloaded', 'quickSettings'], 'right zone keeps active order');
+    assert(!pruned.items.uniteAppMenu && !pruned.items.uniteTrayIndicator, 'inactive items removed from items map');
 }
 
 testNormalizeIndicatorId();
@@ -659,5 +696,6 @@ testReconcilePrunesStaleTransientIds();
 testRuntimeStatePublisherAtomicAndDedup();
 testComputePanelBoxAllocation();
 testReconcileNewTrayAndRightZonePlacement();
+testPruneInactiveItems();
 
 print(`ALL ${passed} ASSERTIONS PASSED`);

@@ -7,6 +7,7 @@ const TRANSIENT_SNI_PATTERNS = [
 ];
 
 const PID_SNI_PATTERN = /^org\.(?:kde|freedesktop)\.StatusNotifierItem-\d+-\d+/i;
+const LEGACY_PID_PATTERN = /^legacy:([^:]+):\d+$/i;
 
 function hasTransientPattern(value) {
     return TRANSIENT_SNI_PATTERNS.some(pattern => pattern.test(value));
@@ -61,6 +62,10 @@ export function normalizeIndicatorId(runtimeRole, indicator = null) {
         ? indicator._indicator.id.trim()
         : '';
 
+    const legacyPropMatch = propId.match(LEGACY_PID_PATTERN);
+    if (legacyPropMatch)
+        return `appindicator:${legacyPropMatch[1].trim()}`;
+
     if (propId && !PID_SNI_PATTERN.test(propId) && !hasTransientPattern(propId))
         return `appindicator:${propId}`;
 
@@ -68,6 +73,10 @@ export function normalizeIndicatorId(runtimeRole, indicator = null) {
         const stripped = role.slice('appindicator-'.length).trim();
         if (!stripped)
             return 'appindicator:generic';
+
+        const legacyRoleMatch = stripped.match(LEGACY_PID_PATTERN);
+        if (legacyRoleMatch)
+            return `appindicator:${legacyRoleMatch[1].trim()}`;
 
         if (hasTransientPattern(stripped)) {
             const suffix = extractNotificationItemSuffix(stripped);
@@ -104,7 +113,7 @@ export function isTransientIndicatorId(canonicalId) {
     if (!suffix || suffix === 'generic')
         return false;
 
-    return PID_SNI_PATTERN.test(suffix) || hasTransientPattern(suffix);
+    return PID_SNI_PATTERN.test(suffix) || LEGACY_PID_PATTERN.test(suffix) || hasTransientPattern(suffix);
 }
 
 /**

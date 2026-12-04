@@ -20,6 +20,7 @@ import {
     moveItemToZone,
     moveItemWithinZone,
     parseLayoutJson,
+    pruneInactiveItems,
     removeItem,
     serializeLayout,
     setItemTarget,
@@ -128,6 +129,49 @@ export function buildLayoutPage(settings, window) {
             settings.set_string(KEY_DEFAULT_NEW_TARGET, nextVal);
     });
     controlsGroup.add(defaultTargetRow);
+
+    const cleanRow = new Adw.ActionRow({
+        title: 'Remove inactive indicators',
+        subtitle: 'All saved indicators are currently active',
+    });
+    const cleanBtn = new Gtk.Button({
+        label: 'Clean',
+        valign: Gtk.Align.CENTER,
+        sensitive: false,
+    });
+    cleanBtn.connect('clicked', () => {
+        const discovered = parseDiscoveredState(settings.get_string(KEY_DISCOVERED_STATE_JSON));
+        const activeIds = Object.keys(discovered.indicators);
+        if (activeIds.length === 0)
+            return;
+
+        const { layout: pruned, removedCount } = pruneInactiveItems(getCurrentLayout(), activeIds);
+        if (removedCount > 0)
+            saveLayout(pruned);
+    });
+    cleanRow.add_suffix(cleanBtn);
+    controlsGroup.add(cleanRow);
+
+    const pruneRow = new Adw.ActionRow({
+        title: 'Clean inactive indicators',
+        subtitle: 'All saved indicators are currently active',
+    });
+    const pruneBtn = new Gtk.Button({
+        label: 'Clean',
+        valign: Gtk.Align.CENTER,
+        sensitive: false,
+    });
+    pruneBtn.connect('clicked', () => {
+        const discovered = parseDiscoveredState(settings.get_string(KEY_DISCOVERED_STATE_JSON));
+        const { layout: pruned, removedCount } = pruneInactiveItems(
+            getCurrentLayout(),
+            Object.keys(discovered.indicators)
+        );
+        if (removedCount > 0)
+            saveLayout(pruned);
+    });
+    pruneRow.add_suffix(pruneBtn);
+    controlsGroup.add(pruneRow);
 
     const restoreRow = new Adw.ActionRow({
         title: 'Restore original panel layout',
@@ -332,6 +376,14 @@ export function buildLayoutPage(settings, window) {
         const hasDiscovered = Object.keys(discovered.indicators).length > 0;
 
         infoGroup.visible = !hasDiscovered;
+
+        const inactiveCount = hasDiscovered
+            ? Object.keys(layout.items).filter(id => !discovered.indicators[id]).length
+            : 0;
+        cleanRow.subtitle = hasDiscovered && inactiveCount > 0
+            ? `Remove ${inactiveCount} inactive saved indicator(s)`
+            : 'All saved indicators are currently active';
+        cleanBtn.sensitive = hasDiscovered && inactiveCount > 0;
 
         const targetLabels = buildTargetLabels(discovered.monitors);
 

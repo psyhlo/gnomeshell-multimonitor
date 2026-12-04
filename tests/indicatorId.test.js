@@ -64,6 +64,18 @@ function testNormalizeIndicatorId() {
         'appindicator:generic',
         'ignores generic menu suffix in NotificationItem path'
     );
+    assertEqual(
+        normalizeIndicatorId('appindicator-legacy:flameshot:160380'),
+        'appindicator:flameshot',
+        'strips PID from legacy:<app>:<pid> role'
+    );
+    assertEqual(
+        normalizeIndicatorId('appindicator-x', {
+            _indicator: { id: 'legacy:flameshot:160380' },
+        }),
+        'appindicator:flameshot',
+        'strips PID from legacy:<app>:<pid> _indicator.id'
+    );
 }
 
 function testDynamicAndTransientHelpers() {
@@ -76,6 +88,7 @@ function testDynamicAndTransientHelpers() {
     assert(!isTransientIndicatorId('appindicator:steam'), 'stable appindicator is not transient');
     assert(isTransientIndicatorId('appindicator::1.55'), 'D-Bus address suffix is transient');
     assert(isTransientIndicatorId('appindicator:org.kde.StatusNotifierItem-99-1'), 'PID SNI suffix is transient');
+    assert(isTransientIndicatorId('appindicator:legacy:flameshot:160380'), 'legacy PID suffix is transient');
 }
 
 function testGetFriendlyDisplayName() {

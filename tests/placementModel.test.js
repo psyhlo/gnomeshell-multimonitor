@@ -9,6 +9,7 @@ import {
     resolveTargetMonitorIndex,
     serializePlacementRules,
     setRuleTarget,
+    shouldRecenterCornerDialog,
     toggleRule,
     updateRememberedMonitor,
     upsertRule,
@@ -206,9 +207,61 @@ function testRememberedMapAndCentering() {
     assertEqual(clamped, { x: 2560, y: 32 }, 'clamps oversized window top-left to workArea origin');
 }
 
+function testShouldCenterCornerDialog() {
+    const workArea = { x: 2560, y: 32, width: 2560, height: 1408 };
+
+    assertEqual(
+        shouldRecenterCornerDialog({
+            frameRect: { x: 2560, y: 32, width: 520, height: 180 },
+            workArea,
+            isDialogOrTransient: true,
+        }),
+        true,
+        'small dialog stuck at workArea origin should be centered'
+    );
+    assertEqual(
+        shouldRecenterCornerDialog({
+            frameRect: { x: 3580, y: 646, width: 520, height: 180 },
+            workArea,
+            isDialogOrTransient: true,
+        }),
+        false,
+        'already centered dialog is not moved'
+    );
+    assertEqual(
+        shouldRecenterCornerDialog({
+            frameRect: { x: 2560, y: 32, width: 520, height: 180 },
+            workArea,
+            isDialogOrTransient: false,
+        }),
+        false,
+        'non-dialog primary window is not treated as corner dialog'
+    );
+    assertEqual(
+        shouldRecenterCornerDialog({
+            frameRect: { x: 2560, y: 32, width: 2100, height: 1200 },
+            workArea,
+            isDialogOrTransient: true,
+        }),
+        false,
+        'large window >75% of monitor is not recentered'
+    );
+    assertEqual(
+        shouldRecenterCornerDialog({
+            frameRect: { x: 2560, y: 32, width: 520, height: 180 },
+            workArea,
+            isDialogOrTransient: true,
+            isMaximized: true,
+        }),
+        false,
+        'maximized window is never recentered'
+    );
+}
+
 testRuleCrudAndSerialization();
 testMatchWindowRuleYamagiQuake();
 testResolveTargetMonitorIndex();
 testRememberedMapAndCentering();
+testShouldCenterCornerDialog();
 
 print(`ALL ${passed} PLACEMENT ASSERTIONS PASSED`);

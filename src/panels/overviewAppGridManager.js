@@ -68,6 +68,7 @@ export class OverviewAppGridManager {
             `changed::${KEY_APP_GRID_ON_ACTIVE_MONITOR}`, () => {
                 this._featureEnabled = this._settings.get_boolean(KEY_APP_GRID_ON_ACTIVE_MONITOR);
                 this._syncInputCapture();
+                this._syncHooks();
                 if (!this._featureEnabled)
                     this._applyHostMonitor(null, { rebuildViewsIfVisible: true });
             },
@@ -97,7 +98,7 @@ export class OverviewAppGridManager {
             this
         );
 
-        this._installHooks();
+        this._syncHooks();
         this._scanExistingFolderDialogs();
     }
 
@@ -283,6 +284,17 @@ export class OverviewAppGridManager {
         }
     }
 
+    _syncHooks() {
+        const shouldInstall = this._enabled && this._featureEnabled;
+        if (shouldInstall && !this._injectionManager) {
+            this._installHooks();
+        } else if (!shouldInstall && this._injectionManager) {
+            this._applyHostMonitor(null, { rebuildViewsIfVisible: this._enabled });
+            this._injectionManager.clear();
+            this._injectionManager = null;
+        }
+    }
+
     _installHooks() {
         const self = this;
         const overview = Main.overview;
@@ -427,10 +439,7 @@ export class OverviewAppGridManager {
         }
         this._folderDialogs.clear();
 
-        if (this._injectionManager) {
-            this._injectionManager.clear();
-            this._injectionManager = null;
-        }
+        this._syncHooks();
 
         this._settings = null;
     }

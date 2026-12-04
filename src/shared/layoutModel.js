@@ -349,6 +349,33 @@ export function removeItem(layout, canonicalId) {
 }
 
 /**
+ * Removes all saved indicators whose canonical IDs are not present in `activeIds`.
+ *
+ * @param {object} layout
+ * @param {Set<string>|string[]} activeIds
+ * @returns {{layout: object, removedCount: number}}
+ */
+export function pruneInactiveItems(layout, activeIds) {
+    const next = normalizeLayout(layout);
+    const activeSet = activeIds instanceof Set ? activeIds : new Set(activeIds || []);
+
+    let removedCount = 0;
+    for (const id of Object.keys(next.items)) {
+        if (!activeSet.has(id)) {
+            delete next.items[id];
+            removedCount++;
+        }
+    }
+
+    if (removedCount > 0) {
+        for (const zone of ZONES)
+            next.zones[zone] = next.zones[zone].filter(id => activeSet.has(id));
+    }
+
+    return { layout: next, removedCount };
+}
+
+/**
  * Returns the ordered canonical IDs for a zone, optionally filtered by activeSet.
  *
  * @param {object} layout

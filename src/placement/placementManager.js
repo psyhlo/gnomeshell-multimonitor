@@ -1,3 +1,4 @@
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
@@ -21,6 +22,7 @@ import {
     parsePlacementRulesJson,
     parseRememberedMonitorsJson,
     resolveTargetMonitorIndex,
+    shouldRecenterCornerDialog,
     updateRememberedMonitor,
 } from '../shared/placementModel.js';
 
@@ -50,7 +52,11 @@ export class PlacementManager {
         this._defaultPolicy = 'system';
         this._keepDialogsOnParent = true;
         this._autofocusWindows = false;
+        this._mutterSettings = null;
+        this._centerNewWindows = true;
         this._ignoreRememberedChange = false;
+        this._mutterSettings = null;
+        this._centerNewWindows = true;
         this._rememberSaveTimeoutId = 0;
         this._publishWindowsTimeoutId = 0;
         this._keybindingRegistered = false;
@@ -65,6 +71,14 @@ export class PlacementManager {
         this._defaultPolicy = this._settings.get_string(KEY_DEFAULT_WINDOW_POLICY);
         this._keepDialogsOnParent = this._settings.get_boolean(KEY_KEEP_DIALOGS_ON_PARENT);
         this._autofocusWindows = this._settings.get_boolean(KEY_AUTOFOCUS_WINDOWS);
+        this._mutterSettings = new Gio.Settings({ schema_id: 'org.gnome.mutter' });
+        this._centerNewWindows = this._mutterSettings.get_boolean('center-new-windows');
+        this._mutterSettings.connectObject(
+            'changed::center-new-windows', () => {
+                this._centerNewWindows = this._mutterSettings.get_boolean('center-new-windows');
+            },
+            this
+        );
         this._rules = parsePlacementRulesJson(
             this._settings.get_string(KEY_WINDOW_PLACEMENT_RULES_JSON)
         );
@@ -208,6 +222,65 @@ export class PlacementManager {
             metaWindow.get_transient_for?.() !== null)
             return false;
 
+        return true;
+    }
+
+    _isDialogOrTransient(metaWindow) {
+        if (!metaWindow || metaWindow.is_override_redirect?.())
+            return false;
+
+        const winType = metaWindow.get_window_type?.();
+        if (winType === Meta.WindowType.DIALOG || winType === Meta.WindowType.MODAL_DIALOG)
+            return true;
+
+        return metaWindow.get_transient_for?.() !== null;
+    }
+
+    _maybeCenterCornerDialog(metaWindow, { allowSmallSecondary = false } = {}) {
+        if (!this._centerNewWindows || !metaWindow ||
+            this._userGrabWindow === metaWindow || this._hasActiveGrabOp())
+            return false;
+
+        const monitorIdx = metaWindow.get_monitor?.() ?? -1;
+        if (monitorIdx < 0)
+            return false;
+
+        const frameRect = metaWindow.get_frame_rect?.();
+        const workArea =
+            metaWindow.get_work_area_for_monitor?.(monitorIdx) ??
+            Main.layoutManager.getWorkAreaForMonitor(monitorIdx);
+        if (!frameRect || !workArea)
+            return false;
+
+        const isDialogOrTransient =
+            this._isDialogOrTransient(metaWindow) ||
+            (allowSmallSecondary && (!metaWindow.can_maximize?.() ||
+                (frameRect.width <= workArea.width * 0.6 && frameRect.height <= workArea.height * 0.6)));
+
+        const shouldCenter = shouldRecenterCornerDialog({
+            frameRect,
+            workArea,
+            isDialogOrTransient,
+            isMaximized: Boolean(metaWindow.maximized_horizontally || metaWindow.maximized_vertically),
+            isFullscreen: Boolean(metaWindow.is_fullscreen?.()),
+        });
+        if (!shouldCenter)
+            return false;
+
+        const transientFor = metaWindow.get_transient_for?.() ?? null;
+        const parentRect = transientFor && transientFor.get_monitor?.() === monitorIdx
+            ? transientFor.get_frame_rect?.()
+            : null;
+        const rawPos = computeCenteredFramePosition(frameRect, parentRect ?? workArea);
+        const clampedX = Math.max(
+            workArea.x,
+            Math.min(workArea.x + Math.max(0, workArea.width - frameRect.width), rawPos.x)
+        );
+        const clampedY = Math.max(
+            workArea.y,
+            Math.min(workArea.y + Math.max(0, workArea.height - frameRect.height), rawPos.y)
+        );
+        metaWindow.move_frame(false, clampedX, clampedY);
         return true;
     }
 
@@ -389,7 +462,8 @@ export class PlacementManager {
 
         const shouldPlace =
             this._placementEnabled &&
-            this._isManageableWindow(metaWindow, { checkTransient: true });
+            (this._isManageableWindow(metaWindow, { checkTransient: true }) ||
+                (this._centerNewWindows && this._isDialogOrTransient(metaWindow)));
 
         this._trackWindow(metaWindow, { applyPlacement: shouldPlace });
         this._schedulePublishOpenWindows();
@@ -419,6 +493,12 @@ export class PlacementManager {
             return;
 
         const metaWindow = tracker.metaWindow;
+        if (this._placementEnabled && this._isDialogOrTransient(metaWindow)) {
+            this._maybeCenterCornerDialog(metaWindow);
+            tracker.evaluated = true;
+            return;
+        }
+
         if (!this._placementEnabled ||
             !this._isManageableWindow(metaWindow, { checkTransient: true }))
             return;
@@ -437,6 +517,7 @@ export class PlacementManager {
         const appKey = getStableAppKey(info);
         if (!matchedRule && targetPolicy === 'remember' && appKey &&
             this._hasOtherOpenWindowForAppKey(appKey, metaWindow)) {
+            this._maybeCenterCornerDialog(metaWindow, { allowSmallSecondary: true });
             tracker.evaluated = true;
             return;
         }
@@ -799,6 +880,8 @@ export class PlacementManager {
         global.display?.disconnectObject(this);
         Main.layoutManager?.disconnectObject(this);
         this._settings?.disconnectObject(this);
+        this._mutterSettings?.disconnectObject(this);
+        this._mutterSettings = null;
 
         for (const winId of Array.from(this._windowTrackers.keys()))
             this._cleanupTracker(winId);
