@@ -1,9 +1,49 @@
 import {
     BUILTIN_BOTH_DEFAULT_ROLES,
+    ROLE_WINDOW_CONTROLS,
     TARGETS,
     ZONES,
 } from './constants.js';
-import { isTransientIndicatorId } from './indicatorId.js';
+import {
+    isDynamicAppIndicator,
+    isTransientIndicatorId,
+} from './indicatorId.js';
+
+const RIGHT_EDGE_ANCHORS = new Set([
+    'quickSettings',
+    ROLE_WINDOW_CONTROLS,
+    'uniteWindowControls',
+]);
+
+const TRAY_ANCHORS = new Set([
+    'TrayIconsReloaded',
+    'uniteTrayIndicator',
+]);
+
+function computeNewIndicatorInsertIndex(zoneList, canonicalId, zone) {
+    if (zone !== 'right' || zoneList.length === 0 || RIGHT_EDGE_ANCHORS.has(canonicalId))
+        return zoneList.length;
+
+    let rightEdgeIndex = zoneList.length;
+    for (let i = 0; i < zoneList.length; i++) {
+        if (RIGHT_EDGE_ANCHORS.has(zoneList[i])) {
+            rightEdgeIndex = i;
+            break;
+        }
+    }
+
+    if (isDynamicAppIndicator(canonicalId)) {
+        let lastTrayIndex = -1;
+        for (let i = 0; i < rightEdgeIndex; i++) {
+            const id = zoneList[i];
+            if (TRAY_ANCHORS.has(id) || isDynamicAppIndicator(id))
+                lastTrayIndex = i;
+        }
+        return lastTrayIndex >= 0 ? lastTrayIndex + 1 : 0;
+    }
+
+    return rightEdgeIndex;
+}
 
 /**
  * Creates an empty canonical layout state.
@@ -155,7 +195,8 @@ export function reconcileLayout(savedLayout, discoveredIndicators, defaultNewTar
             ? 'both'
             : safeDefaultTarget;
 
-        next.zones[zone].push(canonicalId);
+        const insertIdx = computeNewIndicatorInsertIndex(next.zones[zone], canonicalId, zone);
+        next.zones[zone].splice(insertIdx, 0, canonicalId);
         next.items[canonicalId] = { zone, target };
         changed = true;
     }

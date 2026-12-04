@@ -596,6 +596,60 @@ function testComputePanelBoxAllocation() {
     }, 'non-finite or negative natural widths sanitize safely');
 }
 
+function testReconcileNewTrayAndRightZonePlacement() {
+    const savedWithTrayCluster = {
+        version: 1,
+        zones: {
+            left: ['activities'],
+            center: ['dateMenu'],
+            right: ['TrayIconsReloaded', 'appindicator:TelegramDesktop', 'vitalsMenu', 'quickSettings', 'mmsWindowControls'],
+        },
+        items: {
+            activities: { zone: 'left', target: 'both' },
+            dateMenu: { zone: 'center', target: 'both' },
+            TrayIconsReloaded: { zone: 'right', target: 'primary' },
+            'appindicator:TelegramDesktop': { zone: 'right', target: 'primary' },
+            vitalsMenu: { zone: 'right', target: 'both' },
+            quickSettings: { zone: 'right', target: 'both' },
+            mmsWindowControls: { zone: 'right', target: 'both' },
+        },
+    };
+
+    const res1 = reconcileLayout(savedWithTrayCluster, [
+        { canonicalId: 'appindicator:steam', defaultZone: 'right', defaultIndex: 10 },
+    ], 'primary');
+    assert(res1.changed === true, 'new tray icon marks layout changed');
+    assertEqual(
+        res1.layout.zones.right,
+        ['TrayIconsReloaded', 'appindicator:TelegramDesktop', 'appindicator:steam', 'vitalsMenu', 'quickSettings', 'mmsWindowControls'],
+        'new appindicator inserts right after existing tray cluster before quickSettings/windowControls'
+    );
+
+    const savedNoTrayAnchor = {
+        version: 1,
+        zones: {
+            left: [],
+            center: [],
+            right: ['vitalsMenu', 'quickSettings', 'mmsWindowControls'],
+        },
+        items: {
+            vitalsMenu: { zone: 'right', target: 'both' },
+            quickSettings: { zone: 'right', target: 'both' },
+            mmsWindowControls: { zone: 'right', target: 'both' },
+        },
+    };
+
+    const res2 = reconcileLayout(savedNoTrayAnchor, [
+        { canonicalId: 'appindicator:discord', defaultZone: 'right', defaultIndex: 10 },
+        { canonicalId: 'caffeine', defaultZone: 'right', defaultIndex: 11 },
+    ], 'primary');
+    assertEqual(
+        res2.layout.zones.right,
+        ['appindicator:discord', 'vitalsMenu', 'caffeine', 'quickSettings', 'mmsWindowControls'],
+        'new appindicator without tray anchor goes to start of right zone; other right-zone items insert before quickSettings'
+    );
+}
+
 testNormalizeIndicatorId();
 testReconcilePreservesRealDefaultZones();
 testLayoutMutationsAndRoundTrip();
@@ -604,5 +658,6 @@ testMonitorDescriptors();
 testReconcilePrunesStaleTransientIds();
 testRuntimeStatePublisherAtomicAndDedup();
 testComputePanelBoxAllocation();
+testReconcileNewTrayAndRightZonePlacement();
 
 print(`ALL ${passed} ASSERTIONS PASSED`);
