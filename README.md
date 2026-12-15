@@ -28,7 +28,7 @@ A unified multi-monitor extension for **GNOME Shell 48–51** (`multimonitor-sui
 ### 1. Install the GNOME Shell Extension
 
 ```bash
-git clone <your-repo-url> gnomeshell-multimonitor
+git clone https://github.com/psyhlo/gnomeshell-multimonitor.git
 cd gnomeshell-multimonitor
 make install
 ```
