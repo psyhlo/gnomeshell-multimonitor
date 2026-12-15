@@ -318,11 +318,10 @@ private:
         if (m_hideMode == HideMode::Never)
             return false;
 
-        const QWindow *win = window();
-        if (!win)
-            return false;
-
-        const Qt::WindowStates states = win->windowStates();
+        const QtWaylandClient::QWaylandWindow *ww = waylandWindow();
+        const Qt::WindowStates states = ww
+            ? ww->windowStates()
+            : (window() ? window()->windowStates() : Qt::WindowNoState);
         return states.testFlag(Qt::WindowMaximized) || states.testFlag(Qt::WindowFullScreen);
     }
 
