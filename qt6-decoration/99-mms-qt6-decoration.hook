@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = qt6-base
+Target = qt6-wayland
+
+[Action]
+Description = Rebuilding Multi-Monitor Suite Qt6 Wayland decoration plugin...
+When = PostTransaction
+Exec = /usr/local/bin/mms-rebuild-qt6-decoration
