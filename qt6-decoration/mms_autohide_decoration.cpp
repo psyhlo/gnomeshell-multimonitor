@@ -15,14 +15,16 @@
 #include <QtGui/QPalette>
 #include <QtGui/QPen>
 #include <QtGui/QWindow>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <cmath>
 
 namespace {
 
 constexpr int TITLEBAR_HEIGHT = 32;
-constexpr int BORDER_WIDTH = 2;
-constexpr int RESIZE_EDGE_PX = 6;
+constexpr int BORDER_WIDTH = 3;
+constexpr int TOP_RESIZE_EDGE_PX = 4;
+constexpr int CORNER_RESIZE_PX = 10;
 constexpr int BUTTON_DIAMETER = 14;
 constexpr int BUTTON_HIT_SIZE = 24;
 constexpr int BUTTON_SPACING = 6;
@@ -87,8 +89,9 @@ protected:
         const QColor mutedDot(0x51, 0x57, 0x6d);
         const QColor glyphColor(0x23, 0x26, 0x34);
 
-        const int w = device->width();
-        const int h = device->height();
+        const qreal dpr = device->devicePixelRatioF() > 0.0 ? device->devicePixelRatioF() : 1.0;
+        const int w = qRound(device->width() / dpr);
+        const int h = qRound(device->height() / dpr);
 
         QPainter p(device);
         p.setRenderHint(QPainter::Antialiasing, true);
@@ -193,10 +196,28 @@ protected:
         if (!win)
             return false;
 
-        const int totalW = win->width() + 2 * BORDER_WIDTH;
-        const int totalH = win->height() + TITLEBAR_HEIGHT + BORDER_WIDTH;
+        const QSizeF surf = surfaceLogicalSize();
+        const qreal totalW = surf.width();
+        const qreal totalH = surf.height();
+        if (totalW <= 0.0 || totalH <= 0.0)
+            return false;
 
-        const TitleButton hitBtn = hitTestButton(local, totalW);
+        // Never intercept mouse events inside the client widget area
+        const QMargins m = margins();
+        if (local.x() >= m.left() && local.x() < totalW - m.right() &&
+            local.y() >= m.top() && local.y() < totalH - m.bottom()) {
+            if (m_hoveredButton != TitleButton::None) {
+                m_hoveredButton = TitleButton::None;
+                update();
+            }
+            if (isLeftReleased(b))
+                m_pressedButton = TitleButton::None;
+            setCursorShape(Qt::ArrowCursor);
+            setMouseButtons(b);
+            return false;
+        }
+
+        const TitleButton hitBtn = hitTestButton(local, qRound(totalW));
         if (hitBtn != m_hoveredButton) {
             m_hoveredButton = hitBtn;
             update();
@@ -227,7 +248,7 @@ protected:
         if (isLeftReleased(b))
             m_pressedButton = TitleButton::None;
 
-        // Resize edges & corners
+        // Resize edges & corners (strictly within decoration margins)
         const Qt::Edges edges = resizeEdgesForPoint(local, totalW, totalH);
         if (edges != Qt::Edges()) {
             setCursorForEdges(edges);
@@ -288,7 +309,12 @@ protected:
         if (!win)
             return false;
 
-        const int totalW = win->width() + 2 * BORDER_WIDTH;
+        const QSizeF surf = surfaceLogicalSize();
+        const int totalW = qRound(surf.width());
+        const QMargins m = margins();
+        if (local.x() >= m.left() && local.x() < surf.width() - m.right() &&
+            local.y() >= m.top() && local.y() < surf.height() - m.bottom())
+            return false;
         if (state == QEventPoint::Pressed) {
             const TitleButton hitBtn = hitTestButton(local, totalW);
             if (hitBtn != TitleButton::None) {
@@ -387,17 +413,37 @@ private:
         return TitleButton::None;
     }
 
-    Qt::Edges resizeEdgesForPoint(const QPointF &local, int totalW, int totalH) const
+    QSizeF surfaceLogicalSize() const
+    {
+        if (const auto *ww = waylandWindow()) {
+            const QSize s = ww->surfaceSize();
+            if (s.isValid() && !s.isEmpty())
+                return QSizeF(s);
+        }
+        if (const QWindow *win = window()) {
+            const QMargins m = margins();
+            return QSizeF(win->width() + m.left() + m.right(),
+                          win->height() + m.top() + m.bottom());
+        }
+        return QSizeF();
+    }
+
+    Qt::Edges resizeEdgesForPoint(const QPointF &local, qreal totalW, qreal totalH) const
     {
         Qt::Edges edges;
-        if (local.x() <= RESIZE_EDGE_PX)
+        const bool onLeft = local.x() < BORDER_WIDTH;
+        const bool onRight = local.x() >= totalW - BORDER_WIDTH;
+        const bool onTop = local.y() < TOP_RESIZE_EDGE_PX;
+        const bool onBottom = local.y() >= totalH - BORDER_WIDTH;
+
+        if (onLeft || (onTop && local.x() < CORNER_RESIZE_PX) || (onBottom && local.x() < CORNER_RESIZE_PX))
             edges |= Qt::LeftEdge;
-        else if (local.x() >= totalW - RESIZE_EDGE_PX)
+        else if (onRight || (onTop && local.x() >= totalW - CORNER_RESIZE_PX) || (onBottom && local.x() >= totalW - CORNER_RESIZE_PX))
             edges |= Qt::RightEdge;
 
-        if (local.y() <= RESIZE_EDGE_PX)
+        if (onTop || ((onLeft || onRight) && local.y() < CORNER_RESIZE_PX))
             edges |= Qt::TopEdge;
-        else if (local.y() >= totalH - RESIZE_EDGE_PX)
+        else if (onBottom || ((onLeft || onRight) && local.y() >= totalH - CORNER_RESIZE_PX))
             edges |= Qt::BottomEdge;
 
         return edges;
@@ -452,7 +498,7 @@ private:
 
         switch (btn) {
         case TitleButton::Close:
-            win->close();
+            QWindowSystemInterface::handleCloseEvent(win);
             break;
         case TitleButton::Maximize:
             toggleMaximize();
