@@ -11,9 +11,10 @@ SYS_SRC="/usr/local/src/mms-qt6-decoration"
 SYS_BIN="/usr/local/bin/mms-rebuild-qt6-decoration"
 SYS_HOOK="/etc/pacman.d/hooks/99-mms-qt6-decoration.hook"
 ENV_FILE="/etc/environment"
-ENV_KEY="QT_WAYLAND_DECORATION"
-ENV_VAL="mms-autohide"
-ENV_LINE="${ENV_KEY}=${ENV_VAL}"
+ENV_ENTRIES=(
+    "QT_WAYLAND_DECORATION=mms-autohide"
+    "QT_PLUGIN_PATH=/usr/lib/qt6/plugins"
+)
 
 echo "[1/5] Copying Qt6 decoration plugin sources -> ${SYS_SRC}"
 install -dv "$SYS_SRC"
@@ -45,23 +46,27 @@ install -vDm644 "$SCRIPT_DIR/99-mms-qt6-decoration.hook" "$SYS_HOOK"
 echo "[4/5] Building and installing system Qt6 plugin..."
 "$SYS_BIN"
 
-echo "[5/5] Updating ${ENV_FILE} (${ENV_LINE})..."
+echo "[5/5] Updating ${ENV_FILE}..."
 touch "$ENV_FILE"
-if grep -qE "^${ENV_KEY}=${ENV_VAL}$" "$ENV_FILE"; then
-    echo "  -> ${ENV_LINE} is already set in ${ENV_FILE} (no change needed)."
-elif grep -qE "^${ENV_KEY}=" "$ENV_FILE"; then
-    OLD_LINE="$(grep -E "^${ENV_KEY}=" "$ENV_FILE" | head -n 1)"
-    sed -i -E "s|^${ENV_KEY}=.*|${ENV_LINE}|" "$ENV_FILE"
-    echo "  -> Replaced '${OLD_LINE}' with '${ENV_LINE}' in ${ENV_FILE}."
-else
-    printf '\n%s\n' "$ENV_LINE" >> "$ENV_FILE"
-    echo "  -> Appended '${ENV_LINE}' to ${ENV_FILE}."
-fi
+for ENV_LINE in "${ENV_ENTRIES[@]}"; do
+    ENV_KEY="${ENV_LINE%%=*}"
+    ENV_VAL="${ENV_LINE#*=}"
+    if grep -qE "^${ENV_KEY}=${ENV_VAL}$" "$ENV_FILE"; then
+        echo "  -> ${ENV_LINE} is already set in ${ENV_FILE} (no change needed)."
+    elif grep -qE "^${ENV_KEY}=" "$ENV_FILE"; then
+        OLD_LINE="$(grep -E "^${ENV_KEY}=" "$ENV_FILE" | head -n 1)"
+        sed -i -E "s|^${ENV_KEY}=.*|${ENV_LINE}|" "$ENV_FILE"
+        echo "  -> Replaced '${OLD_LINE}' with '${ENV_LINE}' in ${ENV_FILE}."
+    else
+        printf '\n%s\n' "$ENV_LINE" >> "$ENV_FILE"
+        echo "  -> Appended '${ENV_LINE}' to ${ENV_FILE}."
+    fi
+done
 
 echo ""
 echo "Done! Summary:"
 echo "  - Source:      ${SYS_SRC}"
 echo "  - Rebuilder:   ${SYS_BIN}"
 echo "  - Pacman hook: ${SYS_HOOK}"
-echo "  - Environment: ${ENV_FILE} (${ENV_LINE})"
-echo "Log out and log back in for all Qt6 apps to pick up ${ENV_LINE}."
+echo "  - Environment: ${ENV_FILE} (${ENV_ENTRIES[*]})"
+echo "Log out and log back in for all Qt6 apps (including AppImages) to pick up the new environment."
