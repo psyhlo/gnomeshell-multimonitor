@@ -10,10 +10,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SYS_SRC="/usr/local/src/mms-qt6-decoration"
 SYS_BIN="/usr/local/bin/mms-rebuild-qt6-decoration"
 SYS_HOOK="/etc/pacman.d/hooks/99-mms-qt6-decoration.hook"
+ISOLATED_PLUGINS_DIR="/usr/local/lib/mms-qt6-plugins"
 ENV_FILE="/etc/environment"
 ENV_ENTRIES=(
     "QT_WAYLAND_DECORATION=mms-autohide"
-    "QT_PLUGIN_PATH=/usr/lib/qt6/plugins"
+    "QT_PLUGIN_PATH=${ISOLATED_PLUGINS_DIR}"
 )
 
 echo "[1/5] Copying Qt6 decoration plugin sources -> ${SYS_SRC}"
@@ -29,6 +30,7 @@ set -euo pipefail
 QT6_VERSION="$(qtpaths6 --qt-version 2>/dev/null || echo unknown)"
 QT6_PLUGINS_DIR="$(qtpaths6 --query QT_INSTALL_PLUGINS 2>/dev/null || echo /usr/lib/qt6/plugins)"
 DEST_DIR="${QT6_PLUGINS_DIR}/wayland-decoration-client"
+ISOLATED_DEST="/usr/local/lib/mms-qt6-plugins/wayland-decoration-client"
 BUILD_DIR="$(mktemp -d /tmp/mms-qt6-decoration.XXXXXX)"
 trap 'rm -rf "$BUILD_DIR"' EXIT
 
@@ -36,7 +38,8 @@ echo "Multi-Monitor Suite: building Qt6 Wayland decoration plugin (Qt ${QT6_VERS
 cmake -S /usr/local/src/mms-qt6-decoration -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD_DIR"
 install -vDm755 "$BUILD_DIR/libmms-autohide.so" "$DEST_DIR/libmms-autohide.so"
-echo "Multi-Monitor Suite: installed ${DEST_DIR}/libmms-autohide.so"
+install -vDm755 "$BUILD_DIR/libmms-autohide.so" "$ISOLATED_DEST/libmms-autohide.so"
+echo "Multi-Monitor Suite: installed ${DEST_DIR}/libmms-autohide.so and ${ISOLATED_DEST}/libmms-autohide.so"
 EOF
 chmod 755 "$SYS_BIN"
 
